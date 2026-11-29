@@ -3,13 +3,29 @@ const { test } = require('node:test');
 const {
   venezuelaStates, demoProfileLocation, isProfileLocation, profileLocationLabel,
   isCalendarDate, venezuelaToday, shiftCalendarDate, calendarDateLabel, isCalendarFilters,
-  calendarGames, calendarOfficialGames, calendarResultSummary, calendarScoreLabel, calendarDirectionsUrl
+  calendarGames, calendarOfficialGames, calendarOfficialGameKey, groupOfficialCalendarGames, calendarResultSummary, calendarScoreLabel, calendarDirectionsUrl
 } = require('@playsport/shared');
 const { calendarExampleGames: games, calendarExampleVenues: venues } = require('../app/demo/[slug]/event-examples');
 const { calendarGameArchive, calendarGameAwards, calendarGameLive, calendarLiveProgress } = require('../app/demo/[slug]/event-archives');
 const { privateStats, currentBatter, playerName } = require('@playsport/shared');
 const { readDemoSession, demoSessionLocation, demoModules, demoModuleHref } = require('../app/platform-navigation');
 const caracas = date => ({ ...demoProfileLocation, date });
+
+test('calendar prioritizes confirmed assignments and related tournaments before local games without duplicates', () => {
+  const make = (tournamentId, gameId, date, stateId = 'VE-A', municipalityId = 'VE-A:libertador') =>
+    ({ tournamentId, gameId, details: { date, time: '12:00', stateId, municipalityId } });
+  const own = make('mine', 'one', '2026-11-05', 'VE-D', 'VE-D:girardot');
+  const related = make('mine', 'two', '2026-11-05');
+  const local = make('other', 'three', '2026-11-05');
+  const elsewhere = make('other', 'four', '2026-11-05', 'VE-D', 'VE-D:girardot');
+  const tomorrow = make('mine', 'five', '2026-11-06');
+  const result = groupOfficialCalendarGames([local, own, related, own, elsewhere, tomorrow], caracas('2026-11-05'),
+    new Set([calendarOfficialGameKey(own)]), new Set(['mine']));
+  assert.deepEqual(result.own, [own]);
+  assert.deepEqual(result.related, [related]);
+  assert.deepEqual(result.nearby, [local]);
+  assert.notEqual(calendarOfficialGameKey(own), calendarOfficialGameKey({ ...own, tournamentId: 'other' }));
+});
 
 test('permanent territorial catalog contains all 335 municipalities, unique IDs and real profile locations', () => {
   const states = venezuelaStates.filter(state => state.municipalities.length);

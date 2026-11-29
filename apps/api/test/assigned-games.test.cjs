@@ -2,13 +2,21 @@ const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const { OfficialScoringService } = require('../src/modules/live-scoring/official-scoring.service');
 const { OfficialScoringController } = require('../src/modules/live-scoring/official-scoring.controller');
+const { SportsSheetController } = require('../src/modules/live-scoring/sports-sheet.controller');
+const { FriendlyGamesService } = require('../src/modules/live-scoring/friendly-games.service');
+const { NestFactory } = require('@nestjs/core');
+const sportingAccountFixture = require('./sporting-account-fixture.cjs');
 const { isOfficialGameDetails, readOfficialGames } = require('@playsport/shared');
 const bad = (fn, status) => assert.throws(fn, error => error.getStatus?.() === status);
 const details = { tournamentName: 'Torneo de prueba', homeTeamName: 'Locales', awayTeamName: 'Visitantes',
   date: '2026-11-05', time: '18:30', venue: 'Estadio de prueba' };
 
 function setup() {
-  const service = new OfficialScoringService();
+  const service = new OfficialScoringService(undefined, { verifiedPerson: identification => {
+    if (identification === 'UMP1000') return { actorId: 'umpire-account', identification: 'UMP1000', fullName: 'Árbitro verificado' };
+    if (identification.toUpperCase() === 'PLAYERHOME') return { actorId: 'playerhome', identification: 'PLAYERHOME', fullName: 'Jugador presente' };
+    return null;
+  } });
   const controller = new OfficialScoringController(service);
   service.configureTournamentAuthorization({ tournamentId: 'tour', organizerId: 'org', organizerIdentificationNumber: 'ORG1000',
     scorekeeperIds: ['score', 'other'], scorekeeperIdentities: [
@@ -16,8 +24,10 @@ function setup() {
     ] });
   for (const teamId of ['home', 'away']) {
     service.registerGlobalPlayer({ actorId: 'org', player: { identificationNumber: `PLAYER${teamId}`, displayName: `Jugador ${teamId}` } });
+    for (let index = 1; index <= 8; index += 1) service.registerGlobalPlayer({ actorId: 'org', player: {
+      identificationNumber: `LINEUP${teamId}${index}`, displayName: `Integrante ${teamId} ${index}` } });
     service.configureTournamentTeamRoster({ tournamentId: 'tour', organizerId: 'org', teamId, managerId: `mgr-${teamId}`,
-      managerIdentificationNumber: `MANAGER${teamId}`, playerIdentificationNumbers: [`PLAYER${teamId}`] });
+      managerIdentificationNumber: `MANAGER${teamId}`, playerIdentificationNumbers: [`PLAYER${teamId}`, ...Array.from({ length: 8 }, (_, index) => `LINEUP${teamId}${index + 1}`)] });
   }
   for (const gameId of ['game-1', 'game-2']) service.configureGameTeams({
     tournamentId: 'tour', organizerId: 'org', gameId, homeTeamId: 'home', awayTeamId: 'away'
@@ -28,6 +38,33 @@ function setup() {
   const permissions = (gameId = 'game-1', userId = 'score', role = 'scorekeeper') => service.getGamePermissions({ gameId, tournamentId: 'tour', userId, role });
   return { service, controller, assign, permissions };
 }
+
+test('umpires are assigned by officials and only present actors can rate once after final', () => {
+  const e = setup();
+  e.assign(['score']);
+  e.service.configureGameLineup({ gameId: 'game-1', tournamentId: 'tour', teamId: 'home', managerId: 'mgr-home',
+    lineupEntries: ['P','C','1B','2B','3B','SS','LF','CF','RF'].map((fieldPosition, index) => ({
+      identificationNumber: index === 0 ? 'PLAYERhome' : `LINEUPhome${index}`, battingOrder: index + 1,
+      fieldPosition, jerseyNumber: String(index + 1)
+    })), presentSubstituteIdentificationNumbers: [], presentOfficials: [] });
+  e.service.configureGameUmpires('game-1', 'tour', 'org', 'organizer', [
+    { identificationNumber: 'UMP1000', position: 'plate' }
+  ]);
+  e.service.submitOfficialUpdate({ gameId: 'game-1', tournamentId: 'tour', actorId: 'score', actorRole: 'scorekeeper',
+    patch: { status: 'final' }, expectedOfficialVersion: e.service.getOfficialState('game-1', 'tour').state.officialVersion });
+  const umpireId = e.service.umpireRatings('game-1', 'tour').umpires[0].umpireId;
+  assert.equal(e.service.rateGameUmpire('game-1', 'tour', umpireId, 'PLAYERhome', 'playerhome', 5).average, 5);
+  bad(() => e.service.rateGameUmpire('game-1', 'tour', umpireId, 'V-99999999', 'fan-account', 5), 403);
+  bad(() => e.service.rateGameUmpire('game-1', 'tour', umpireId, 'PLAYERhome', 'playerhome', 5), 409);
+  assert.equal(e.service.umpireRatings('game-1', 'tour').umpires[0].count, 1);
+  bad(() => e.service.configureGameUmpires('game-1', 'tour', 'org', 'organizer', [
+    { identificationNumber: 'NO-VERIFICADA', position: 'plate' }
+  ]), 400);
+  bad(() => e.service.configureGameUmpires('game-1', 'tour', 'org', 'organizer', [
+    { identificationNumber: 'UMP1000', displayName: 'Nombre inventado', position: 'plate' }
+  ]), 400);
+  bad(() => e.service.configureGameUmpires('game-1', 'tour', 'fan', 'fan', []), 403);
+});
 
 test('tournament authorization alone neither assigns games nor permits scoring or team-sheet access', () => {
   const e = setup();
@@ -56,6 +93,51 @@ test('assignment lists only the configured assigned game and preserves fixed met
   assert.deepEqual(e.controller.listOfficialGames('other', 'scorekeeper').games, []);
   catalog.games[0].details.homeTeamName = 'Changed outside';
   assert.equal(e.controller.listOfficialGames('score', 'scorekeeper').games[0].details.homeTeamName, details.homeTeamName);
+});
+test('personal calendar distinguishes game assignments from tournament membership and organizer ownership', () => {
+  const e = setup();
+  e.assign(['score']);
+  const scorer = e.service.personalCalendar('SCORE1000', 'score', 'account-score');
+  assert.deepEqual(scorer.assignments, [{ tournamentId: 'tour', gameId: 'game-1', roles: ['scorekeeper'] }]);
+  assert.deepEqual(scorer.tournaments, ['tour']);
+  const player = e.service.personalCalendar('PLAYERhome', 'player', 'account-player');
+  assert.deepEqual(player.assignments.map(game => game.gameId).sort(), ['game-1', 'game-2']);
+  assert.ok(player.assignments.every(game => game.roles.includes('player')));
+  assert.deepEqual(player.tournaments, ['tour']);
+  const manager = e.service.personalCalendar('MANAGERhome', 'mgr-home', 'account-manager');
+  assert.deepEqual(manager.assignments.map(game => game.gameId).sort(), ['game-1', 'game-2']);
+  assert.ok(manager.assignments.every(game => game.roles.includes('manager')));
+  const organizer = e.service.personalCalendar('ORG1000', 'org', 'account-organizer');
+  assert.deepEqual(organizer.assignments, []);
+  assert.deepEqual(organizer.tournaments, ['tour']);
+  const stranger = e.service.personalCalendar('STRANGER1000', 'stranger', 'account-stranger');
+  assert.deepEqual(stranger, { assignments: [], tournaments: [] });
+});
+test('calendar recognizes roster staff without requiring a match sheet', () => {
+  const e = setup();
+  e.service.registration = { resolvePlayer: () => null, rosterPerson: () => null, rosterPersonnel: () => [{ teamId: 'home', role: 'COACH_BENCH',
+    person: { id: 'STAFF1000', identification: 'STAFF1000', fullName: 'Personal de prueba' } }] };
+  const staff = e.service.personalCalendar('STAFF1000', 'staff', 'account-staff');
+  assert.deepEqual(staff.assignments.map(game => game.gameId).sort(), ['game-1', 'game-2']);
+  assert.ok(staff.assignments.every(game => game.roles.includes('staff')));
+  assert.deepEqual(staff.tournaments, ['tour']);
+});
+test('calendar context is private, requires verification and rejects identity parameters', async t => {
+  const fixture = await sportingAccountFixture(t), scoring = new OfficialScoringService();
+  const app = await NestFactory.create({ module: class CalendarModule {}, controllers: [SportsSheetController], providers: [
+    fixture.provider, { provide: OfficialScoringService, useValue: scoring }, { provide: FriendlyGamesService, useValue: {} }
+  ] }, { logger: false });
+  fixture.manage(app); await app.listen(0, '127.0.0.1');
+  const url = `${await app.getUrl()}/sports-sheet/calendar-context`;
+  assert.equal((await fixture.nativeFetch(url)).status, 401);
+  assert.equal((await fetch(url)).status, 403);
+  await fixture.verifiedScorekeeper();
+  assert.equal((await fetch(`${url}?accountId=another`)).status, 400);
+  const response = await fetch(url);
+  assert.equal(response.status, 200); assert.match(response.headers.get('cache-control'), /private.*no-store/);
+  const result = await response.json();
+  assert.deepEqual(result.assignments, []); assert.deepEqual(result.tournaments, []);
+  assert.equal(result.accountId, fixture.provider.useValue.db.prepare('SELECT id FROM accounts WHERE email=?').get('official-fixture@example.test').id);
 });
 
 test('only the owning organizer lists and assigns its games; observers cannot use assignment endpoints', () => {

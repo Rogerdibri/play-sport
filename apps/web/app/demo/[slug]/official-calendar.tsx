@@ -22,10 +22,12 @@ export default function OfficialCalendarGame({
   game,
   showDate = false,
   example = false,
+  personalRoles,
 }: {
   game: OfficialStandingGame;
   showDate?: boolean;
   example?: boolean;
+  personalRoles?: readonly string[];
 }) {
   const source = example ? playerDemoSource(game.gameId) : undefined;
   if (example && !source)
@@ -43,6 +45,8 @@ export default function OfficialCalendarGame({
       data-game-id={source?.id}
       data-game-status={game.status}
     >
+      {personalRoles?.length ? <p className="calendarPersonalBadge">Tu partido · {personalRoles.map(role =>
+        ({ player: 'Roster actual', manager: 'Manager', scorekeeper: 'Anotador asignado', staff: 'Personal del equipo' }[role] ?? role)).join(' · ')}</p> : null}
       <p>
         <InstitutionName kind="tournament" id={game.tournamentId}>
           {game.details?.tournamentName ?? game.tournamentId}

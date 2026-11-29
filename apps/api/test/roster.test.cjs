@@ -121,6 +121,15 @@ test('roster supports every configured cargo without granting an official accoun
   bad(() => e.preinscribe(person({ identification: 'V-94000999' }), 'organizer'), 400);
   assert.equal(e.scoring.listOfficialGames('mgr-home', 'organizer').games.length, 0);
 });
+test('calendar recognizes approved roster players and staff without a lineup or attendance sheet', t => {
+  const e = setup(t);
+  e.preinscribe(person({ identification: 'V-94000201', fullName: 'Jugador Ficticio' }), 'PLAYER');
+  e.preinscribe(person({ identification: 'V-94000202', fullName: 'Coach Ficticio' }), 'COACH_BENCH');
+  e.scoring.configureGameTeams({ tournamentId: 'tour', organizerId: 'org', gameId: 'game-roster', homeTeamId: 'home', awayTeamId: 'away' });
+  assert.deepEqual(e.scoring.personalCalendar('V-94000201', 'player-actor', 'player-account').assignments[0].roles, ['player']);
+  assert.deepEqual(e.scoring.personalCalendar('V-94000202', 'staff-actor', 'staff-account').assignments[0].roles, ['staff']);
+  assert.deepEqual(e.scoring.personalCalendar('V-94000203', 'other-actor', 'other-account').assignments, []);
+});
 test('invalid inputs and corrupt persistent additions are explicit failures, not lost data', t => {
   const e = setup(t); e.preinscribe(); const before = readFileSync(e.file, 'utf8');
   for (const patch of [{ fullName: 'Solo' }, { identification: '' }, { birthDate: '2099-01-01' }, { birthDate: '2025-02-29' }, { email: '', phone: '' }]) {

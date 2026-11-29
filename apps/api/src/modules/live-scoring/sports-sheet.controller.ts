@@ -33,6 +33,15 @@ export class SportsSheetController {
     if (!account.identity.actorId) throw new ConflictException('No se pudo resolver tu identidad deportiva verificada.');
     return this.scoring.managerPlanTeams(account.identity.actorId, account.id);
   }
+  @Get('calendar-context')
+  @Header('Cache-Control', 'private, no-store')
+  calendarContext(@Req() req: IncomingMessage, @Query() query: Record<string, unknown>) {
+    this.noQuery(query);
+    const account = this.accounts.authenticate(accountToken(req));
+    if (account.identity?.status !== 'verified' || !account.identity.actorId)
+      throw new ForbiddenException('Verifica tu identidad para consultar tus partidos y torneos.');
+    return { accountId: account.id, ...this.scoring.personalCalendar(account.identity.identification, account.identity.actorId, account.id) };
+  }
   @Get('manager-teams')
   @Header('Cache-Control', 'private, no-store')
   managerAccess(@Req() req: IncomingMessage, @Query() query: Record<string, unknown>) {

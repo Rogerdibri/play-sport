@@ -9,6 +9,7 @@ import OfficialRunScoring from './official-run-scoring';
 import { InstitutionName } from '../../institutional-logos';
 import PublicShare from '../../public-share';
 import { FavoriteInstitutionName } from '../../favorites';
+import UmpireRatings from './umpire-ratings';
 
 export default function OfficialGameDetails({ gameId, onBack }: { gameId: string; onBack?: () => void }) {
   const { games, error, refresh } = usePublicOfficialGames();
@@ -30,6 +31,7 @@ export default function OfficialGameDetails({ gameId, onBack }: { gameId: string
         </header>
         <PublicShare key={game.gameId} path={`/demo/events-map?official=${encodeURIComponent(game.gameId)}`}
           title={`${game.details?.awayTeamName ?? game.awayTeamId} vs. ${game.details?.homeTeamName ?? game.homeTeamId} · PlaySport`} />
+        <UmpireRatings gameId={game.gameId} tournamentId={game.tournamentId} final={game.status === 'final'} />
         <OfficialRunScoring key={`${game.tournamentId}:${game.gameId}`} publicView
           apiBase={process.env.NEXT_PUBLIC_OFFICIAL_SCORING_API_BASE ?? '/api/official-scoring'}
           gameId={game.gameId} tournamentId={game.tournamentId} teamNames={officialGameNames(game)}

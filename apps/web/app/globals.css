@@ -100,6 +100,16 @@ a {
 .adminTrialFields .managerField { min-width: 0; }
 .adminTrialFields textarea, .adminTrialFields input, .adminTrialFields select { width: 100%; max-width: 100%; min-width: 0; }
 .adminPriceSelectors { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; min-width: 0; }
+.calendarPersonalBadge { display: inline-block; padding: 4px 8px; border-left: 3px solid #177d63; background: #e6f4ee; color: #155b49; font-weight: 700; }
+.umpirePanel { display: grid; gap: 12px; }
+.umpireList { display: grid; gap: 8px; }
+.umpireRow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; align-items: center; border-top: 1px solid var(--sport-border); padding-top: 10px; }
+.umpireRow p { margin: 4px 0; }
+.umpireRating { display: flex; grid-column: 1 / -1; gap: 6px; }
+.umpireRating button { width: 44px; min-width: 44px; padding-inline: 0; }
+.umpireAdd { display: grid; grid-template-columns: minmax(0, 1fr) minmax(160px, 220px) auto; gap: 12px; align-items: end; }
+.umpireAdd .managerField { min-width: 0; }
+@media (max-width: 640px) { .umpireRow { grid-template-columns: minmax(0, 1fr); } .umpireAdd { grid-template-columns: minmax(0, 1fr); } }
 .administrationPage button, .administrationPage input, .administrationPage select { min-height: 44px; }
 @media (max-width: 640px) {
 	.adminUserGrid { grid-template-columns: minmax(0, 1fr); }

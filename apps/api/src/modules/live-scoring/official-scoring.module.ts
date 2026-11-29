@@ -16,8 +16,12 @@ import { ScorekeeperAccessController } from './scorekeeper-access.controller';
 @Module({
   imports: [AccountsModule],
   controllers: [OfficialScoringController, RegistrationController, FriendlyGamesController, FavoritesController, SportsSheetController, ScorekeeperAccessController],
-  providers: [{ provide: OfficialScoringService, inject: [RegistrationService], useFactory: (registry: RegistrationService) =>
-    new OfficialScoringService(registry, { path: process.env.PLAYSPORT_OFFICIAL_STATE_PATH ?? '.local/official-scoring/state.sqlite' })
+  providers: [{ provide: OfficialScoringService, inject: [RegistrationService, AccountsService], useFactory: (registry: RegistrationService, accounts: AccountsService) =>
+    new OfficialScoringService(registry, { path: process.env.PLAYSPORT_OFFICIAL_STATE_PATH ?? '.local/official-scoring/state.sqlite',
+      verifiedPerson: identification => {
+        const result = accounts.verifiedPerson(identification);
+        return result ? { actorId: result.identity.actorId!, identification: result.identity.identification, fullName: result.identity.fullName } : null;
+      } })
   }, SportingAccountGuard, { provide: RegistrationService, inject: [AccountsService], useFactory: (accounts: AccountsService) => {
     const registry = new RegistrationService(undefined, input => {
     const person = accounts.verifiedPerson(input);

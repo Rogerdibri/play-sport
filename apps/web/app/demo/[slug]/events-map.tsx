@@ -4,8 +4,8 @@ import { ExampleTeamName } from '../../institutional-logos';
 import Link from 'next/link';
 import { useMemo, useState } from 'react';
 import {
-  calendarDateLabel, calendarDirectionsUrl, calendarGames, calendarOfficialGames, calendarScoreLabel, isCalendarDate, isCalendarFilters,
-  isProfileLocation, isTeamSportsRole, profileLocationLabel, shiftCalendarDate, venezuelaStates, venezuelaToday, demoProfileLocation, favoritesFirst, playerDemoGames, playerDemoSource, type CalendarFilters
+  calendarDateLabel, calendarDirectionsUrl, calendarGames, calendarOfficialGameKey, groupOfficialCalendarGames, calendarScoreLabel, isCalendarDate, isCalendarFilters,
+  isProfileLocation, profileLocationLabel, shiftCalendarDate, venezuelaStates, venezuelaToday, demoProfileLocation, favoritesFirst, playerDemoGames, playerDemoSource, playerScopeGames, type CalendarFilters
 } from '@playsport/shared';
 import { useNavigationDraft } from '../../navigation-hooks';
 import { usePlatformSession } from '../../platform-session';
@@ -17,7 +17,9 @@ import OfficialCalendarGame from './official-calendar';
 import OfficialGameDetails from './official-game-details';
 import usePublicOfficialGames from './use-public-official-games';
 import { bettingPreviewHref, bettingPreviewOpen } from '../betting-preview/game-context';
-import PlayerGameBrowser from './player-game-browser';
+import usePersonalCalendar from './use-personal-calendar';
+import { usePlayerSports } from '../../player-sports-context';
+import { PlayerSportsFilters } from '../../player-sports-controls';
 import { useFavorites, FavoritesOnly } from '../../favorites';
 import CalendarDateShortcuts from './calendar-date-shortcuts';
 
@@ -25,13 +27,14 @@ const statusLabels = { scheduled: 'Por jugar', live: 'En juego', finished: 'Fina
 const officialCalendarStatuses = { scheduled: 'scheduled', in_progress: 'live', suspended: 'suspended', protested: 'protested', final: 'finished' } as const;
 
 export default function Cartelera({ gameId, officialGameId }: { gameId?: string; officialGameId?: string }) {
-  const { session } = usePlatformSession();
-  if (isTeamSportsRole(session?.role) && gameId === undefined && officialGameId === undefined) return <PlayerGameBrowser />;
   return <GeneralCartelera gameId={gameId} officialGameId={officialGameId} />;
 }
 
 function GeneralCartelera({ gameId, officialGameId }: { gameId?: string; officialGameId?: string }) {
-  const { session, enter } = usePlatformSession();
+  const { session, account, enter } = usePlatformSession();
+  const personal = usePersonalCalendar(account);
+  const sports = usePlayerSports();
+  const [applySportsFilter, setApplySportsFilter] = useState(false);
   const favorites = useFavorites();
   const [onlyFavorites, setOnlyFavorites] = useState(false);
   const profileLocation = demoSessionLocation(session);
@@ -41,25 +44,34 @@ function GeneralCartelera({ gameId, officialGameId }: { gameId?: string; officia
   const state = venezuelaStates.find(item => item.id === filters.stateId);
   const validDate = isCalendarDate(filters.date);
   const catalog = usePublicOfficialGames();
-  const examples = useMemo(() => validDate ? calendarGames(calendarExampleGames, calendarExampleVenues, filters).map(game => {
+  const scopedExamples = applySportsFilter && sports?.ready && sports.demo ? new Set(playerScopeGames(playerDemoGames, sports.tournaments, sports.preference.filter)
+    .map(game => playerDemoSource(game.gameId)?.id).filter(Boolean)) : null;
+  const examples = useMemo(() => validDate ? calendarGames(calendarExampleGames, calendarExampleVenues, filters).filter(game =>
+    !applySportsFilter || Boolean(scopedExamples?.has(game.id))).map(game => {
     const example = calendarExampleGames.find(item => item.id === game.id);
     if (!example) throw new Error('No se encontraron los datos del juego de la cartelera.');
     return example;
   }) : [],
-    [filters, validDate]);
+    [filters, validDate, applySportsFilter, sports]);
+  const personalRoles = new Map((personal.data?.assignments ?? []).map(item => [calendarOfficialGameKey(item), item.roles]));
+  const scopedGames = applySportsFilter ? sports?.ready ? playerScopeGames(catalog.games ?? [], sports.tournaments, sports.preference.filter) : [] : catalog.games ?? [];
+  const groups = validDate && catalog.games ? groupOfficialCalendarGames(scopedGames, filters,
+    new Set(personalRoles.keys()), new Set(personal.data?.tournaments ?? [])) : { own: [], related: [], nearby: [] };
   const chronologicalGames = useMemo(() => validDate ? [
     ...examples.map(game => ({ source: 'example', game, status: game.status, time: game.time, id: game.id } as const)),
-    ...calendarOfficialGames(catalog.games ?? [], filters).map(game => ({
+    ...groups.nearby.map(game => ({
       source: 'official', game, status: officialCalendarStatuses[game.status], time: game.details?.time ?? '', id: game.gameId
     } as const))
   ].sort((a, b) => a.time.localeCompare(b.time) || a.id.localeCompare(b.id) || a.source.localeCompare(b.source)) : [],
-  [examples, catalog.games, filters, validDate]);
+  [examples, catalog.games, filters, validDate, personal.data, applySportsFilter, sports]);
   const preferred = (entry: (typeof chronologicalGames)[number]) => {
     const game = entry.source === 'official' ? entry.game :
       playerDemoGames.find(game => playerDemoSource(game.gameId)?.id === entry.id);
     return Boolean(game && favorites?.matchesGame(game));
   };
   const games = favoritesFirst(chronologicalGames.filter(entry => !onlyFavorites || preferred(entry)), preferred);
+  const own = favoritesFirst(groups.own.filter(game => !onlyFavorites || favorites?.matchesGame(game)), game => Boolean(favorites?.matchesGame(game)));
+  const related = favoritesFirst(groups.related.filter(game => !onlyFavorites || favorites?.matchesGame(game)), game => Boolean(favorites?.matchesGame(game)));
   const unlocated = catalog.games?.filter(game => game.details?.date === filters.date && game.details.stateId === undefined).length ?? 0;
   const historical = validDate && filters.date < today;
   const heading = historical ? 'Resultados de la fecha seleccionada' : 'Partidos de la fecha seleccionada';
@@ -87,8 +99,7 @@ function GeneralCartelera({ gameId, officialGameId }: { gameId?: string; officia
         <label className="managerField"><span>Estado o entidad federal</span>
           <select value={filters.stateId} onChange={(event) => {
             const stateId = event.target.value;
-            const next = venezuelaStates.find(item => item.id === stateId);
-            setFilters(previous => ({ ...previous, stateId, municipalityId: next?.municipalities[0]?.id ?? '' }));
+            setFilters(previous => ({ ...previous, stateId, municipalityId: '' }));
           }}>
             <option value="">Todos los estados</option>
             {venezuelaStates.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
@@ -97,8 +108,8 @@ function GeneralCartelera({ gameId, officialGameId }: { gameId?: string; officia
         <label className="managerField"><span>Municipio de la sede</span>
           <select value={filters.municipalityId} disabled={!state?.municipalities.length}
             onChange={(event) => setFilters(previous => ({ ...previous, municipalityId: event.target.value }))}>
-            {state?.municipalities.length ? state.municipalities.map(item => <option key={item.id} value={item.id}>{item.name}</option>) :
-              <option value="">{filters.stateId ? 'Sin división municipal catalogada' : 'Todos los municipios'}</option>}
+            <option value="">Todos los municipios</option>
+            {state?.municipalities.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
           </select>
         </label>
       </div>
@@ -119,13 +130,34 @@ function GeneralCartelera({ gameId, officialGameId }: { gameId?: string; officia
       <p className="eventsTimezone">Fecha y hora local de Venezuela · America/Caracas. Sin límite de antigüedad.</p>
       <FavoritesOnly checked={onlyFavorites} onChange={setOnlyFavorites} />
     </section>
+    {sports ? <details className="calendarSportsSearch"><summary>Buscar por equipo, torneo o liga</summary>
+      <label><input type="checkbox" checked={applySportsFilter} onChange={event => setApplySportsFilter(event.target.checked)} /> Aplicar filtros deportivos</label>
+      <PlayerSportsFilters />
+    </details> : null}
     {validDate ? <>
+      <section className="eventsResults" aria-labelledby="events-own-title">
+        <h2 id="events-own-title">Mis partidos</h2>
+        {personal.loading ? <p role="status">Consultando tus partidos…</p> : personal.error ? <p role="status">{personal.error}</p> :
+          catalog.error ? <p role="alert">No se pudieron consultar tus partidos para esta fecha.</p> : !catalog.games ? <p role="status">Consultando partidos…</p> :
+          applySportsFilter && !sports?.ready ? <p role="status">No se pudo confirmar el filtro deportivo.</p> :
+          !own.length ? <p>{onlyFavorites || applySportsFilter ? 'No tienes partidos que coincidan con los filtros para esta fecha.' : 'No tienes partidos asignados o de tus equipos para esta fecha.'}</p> :
+          <div className="eventsGameGrid">{own.map(game => <OfficialCalendarGame key={calendarOfficialGameKey(game)} game={game}
+            personalRoles={personalRoles.get(calendarOfficialGameKey(game))} />)}</div>}
+      </section>
+      <section className="eventsResults" aria-labelledby="events-related-title">
+        <h2 id="events-related-title">Otros partidos de mis torneos</h2>
+        {personal.loading ? <p role="status">Consultando tus torneos…</p> : personal.error ? <p role="status">No se pudieron identificar tus torneos.</p> :
+          catalog.error ? <p role="alert">No se pudieron consultar los partidos de tus torneos.</p> : !catalog.games ? <p role="status">Consultando partidos…</p> :
+          applySportsFilter && !sports?.ready ? <p role="status">No se pudo confirmar el filtro deportivo.</p> :
+          !related.length ? <p>No hay otros partidos de tus torneos para esta selección.</p> :
+          <div className="eventsGameGrid">{related.map(game => <OfficialCalendarGame key={calendarOfficialGameKey(game)} game={game} />)}</div>}
+      </section>
       <section className="eventsResults" aria-labelledby="events-results-title">
-        <h2 id="events-results-title">{heading}</h2>
-        <button className="managerButtonOutline" type="button" onClick={catalog.refresh}>Actualizar cartelera</button>
+        <h2 id="events-results-title">Otros partidos · {heading.toLowerCase()}</h2>
+        <button className="managerButtonOutline" type="button" onClick={() => { catalog.refresh(); personal.refresh(); }}>Actualizar cartelera</button>
         <p role="status" aria-live="polite">{games.length} partido{games.length === 1 ? '' : 's'} · {calendarDateLabel(filters.date)} ·
           {' '}{filters.stateId ?
-            `${state?.municipalities.find(item => item.id === filters.municipalityId)?.name ?? 'Sin municipio'} · ${state?.name}` :
+            `${filters.municipalityId ? state?.municipalities.find(item => item.id === filters.municipalityId)?.name ?? 'Sin municipio' : 'Todos los municipios'} · ${state?.name}` :
             'Todos los estados'}</p>
         <p className="eventsStatusCounts" aria-label="Estados de los partidos">
           En juego: {games.filter(game => game.status === 'live').length} ·

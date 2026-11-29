@@ -318,6 +318,10 @@ type FieldRepresentativeProjection = FieldRepresentativeRecord & {
   displayName: string;
 };
 
+export type GameUmpire = { umpireId: string; identificationNumber: string; displayName: string; position: 'plate' | 'base' };
+export type UmpireRating = { score: number; actorId: string; at: string };
+export type UmpireRatingsSnapshot = { gameId: string; tournamentId: string; umpires: Array<GameUmpire & { count: number; average: number | null }> };
+
 type OfficialGameRecord = {
   replacementPending?: boolean;
   operationStartedAt?: string;
@@ -355,6 +359,8 @@ type OfficialGameRecord = {
     updatedAt: string;
   }>;
   personnelRequests: PersonnelRequest[];
+  umpireAssignments?: GameUmpire[];
+  umpireRatings?: Map<string, UmpireRating[]>;
   personnelVersion: number;
   details: OfficialGameDetails | null;
   officialState: OfficialGameState;
@@ -863,13 +869,15 @@ export class OfficialScoringService {
   private readonly personnelStreams = new Map<string, Subject<void>>();
   private readonly actorIdentifications = new Map<string, string>();
   private readonly registration?: RegistrationService;
+  private readonly verifiedPerson?: (identification: string) => { actorId: string; identification: string; fullName: string } | null;
   private readonly persistentStore?: OfficialStateStore;
   private mutationDepth = 0;
   private notifications: Array<() => void> = [];
 
-  constructor(@Optional() registration?: RegistrationService, @Optional() options?: { path: string }) {
+  constructor(@Optional() registration?: RegistrationService, @Optional() options?: { path?: string; verifiedPerson?: (identification: string) => { actorId: string; identification: string; fullName: string } | null }) {
     this.registration = registration;
-    this.persistentStore = options ? new OfficialStateStore(options.path) : undefined;
+    this.verifiedPerson = options?.verifiedPerson;
+    this.persistentStore = options?.path ? new OfficialStateStore(options.path) : undefined;
     try {
       const saved = this.persistentStore?.load();
       if (saved) this.restoreStoredState(saved);
@@ -1537,6 +1545,45 @@ export class OfficialScoringService {
     const game = this.games.get(gameId), tournament = this.tournamentAuthorizations.get(tournamentId);
     return Boolean(game && tournament && game.tournamentId === tournamentId && this.canWriteOfficial(game, tournament, actorId, 'scorekeeper'));
   }
+  personalCalendar(identification: string, actorId: string, accountId: string) {
+    const person = this.normalizeIdentificationNumber(identification, 'identificación de la persona');
+    const playerTeams = this.listPlayerTeams(person), managerTeams = this.listManagerSportsTeams(actorId, accountId);
+    const tournaments = new Set([...playerTeams, ...managerTeams].map(team => team.tournamentId));
+    const staffTeams = new Set<string>();
+    for (const tournament of this.tournamentAuthorizations.values()) {
+      if (tournament.organizerId === actorId || tournament.authorizedScorekeepers.has(actorId)) tournaments.add(tournament.tournamentId);
+      const doc = this.tournamentPlanning?.document(tournament.tournamentId);
+      for (const member of this.registration?.rosterPersonnel(tournament.tournamentId) ?? []) {
+        const planned = doc?.teams.find(team => team.id === member.teamId);
+        if (member.role === 'PLAYER' || !tournament.teamRosters.has(member.teamId) ||
+            doc && !planned || planned && (planned.status !== 'accepted' || planned.rosterStatus !== 'approved') ||
+            this.rosterPersonKey(member.person) !== person) continue;
+        staffTeams.add(JSON.stringify([tournament.tournamentId, member.teamId]));
+        tournaments.add(tournament.tournamentId);
+      }
+    }
+    const assignments: Array<{ tournamentId: string; gameId: string; roles: Array<'player' | 'manager' | 'scorekeeper' | 'staff'> }> = [];
+    for (const game of this.games.values()) {
+      if (!game.teams) continue;
+      const tournament = this.getTournamentOrThrow(game.tournamentId);
+      const roles: Array<'player' | 'manager' | 'scorekeeper' | 'staff'> = [];
+      if (this.canWriteOfficial(game, tournament, actorId, 'scorekeeper')) roles.push('scorekeeper');
+      for (const teamId of [game.teams.homeTeamId, game.teams.awayTeamId]) {
+        const sheet = game.teamSheets.get(teamId);
+        if (managerTeams.some(team => team.tournamentId === game.tournamentId && team.teamId === teamId) &&
+            tournament.teamRosters.get(teamId)?.managerId === actorId && !roles.includes('manager')) roles.push('manager');
+        if (playerTeams.some(team => team.tournamentId === game.tournamentId && team.teamId === teamId) &&
+            !roles.includes('player')) roles.push('player');
+        if ((staffTeams.has(JSON.stringify([game.tournamentId, teamId])) ||
+          sheet?.presentOfficials.some(official => official.identificationNumber === person)) && !roles.includes('staff')) roles.push('staff');
+      }
+      if (roles.length) {
+        assignments.push({ tournamentId: game.tournamentId, gameId: game.gameId, roles });
+        tournaments.add(game.tournamentId);
+      }
+    }
+    return { assignments, tournaments: [...tournaments] };
+  }
   gameOperationStartedAt(tournamentId: string, gameId: string) {
     const game = this.games.get(gameId);
     return game?.tournamentId === tournamentId && game.officialState.status === 'in_progress' ?
@@ -2075,6 +2122,69 @@ export class OfficialScoringService {
     const entry = entries.find(entry => entry.suspension.id === id);
     if (!entry) throw new NotFoundException('No existe esta anotación archivada.');
     return structuredClone(entry);
+  }
+
+  @OfficialMutation
+  configureGameUmpires(gameIdRaw: string, tournamentIdRaw: string, actorIdRaw: string, actorRole: 'organizer' | 'scorekeeper', value: unknown) {
+    const gameId = this.requireText(gameIdRaw, 'gameId'), tournamentId = this.requireText(tournamentIdRaw, 'tournamentId'), actorId = this.requireText(actorIdRaw, 'actorId');
+    const tournament = this.getTournamentOrThrow(tournamentId), game = this.getOrCreateGame(gameId, tournamentId);
+    if (actorRole === 'organizer' ? tournament.organizerId !== actorId : !this.canWriteOfficial(game, tournament, actorId, 'scorekeeper'))
+      throw new ForbiddenException('Solo el organizador o el anotador autorizado puede asignar árbitros.');
+    if (!Array.isArray(value) || value.length > 10) throw new BadRequestException('La asignación admite hasta diez árbitros.');
+    const umpires = value.map((row: unknown): GameUmpire => {
+      if (!row || typeof row !== 'object') throw new BadRequestException('El árbitro asignado no es válido.');
+      const data = row as Record<string, unknown>;
+      if (typeof data.identificationNumber !== 'string' || !['plate', 'base'].includes(String(data.position)) ||
+          Object.keys(data).some(key => !['identificationNumber', 'position'].includes(key)))
+        throw new BadRequestException('Selecciona el árbitro únicamente por cédula y posición.');
+      const identificationNumber = this.normalizeIdentificationNumber(data.identificationNumber, 'cédula del árbitro');
+      const person = this.verifiedPerson?.(identificationNumber);
+      if (!person) throw new BadRequestException('La cédula no corresponde a una cuenta verificada.');
+      if (person.identification !== identificationNumber) throw new BadRequestException('La cédula del árbitro no coincide con su identidad verificada.');
+      const umpireId = `umpire:${createHash('sha256').update(person.actorId).digest('hex').slice(0,32)}`;
+      return { umpireId, identificationNumber, displayName: person.fullName, position: data.position as 'plate' | 'base' };
+    });
+    if (new Set(umpires.map(item => item.umpireId)).size !== umpires.length || new Set(umpires.map(item => item.identificationNumber)).size !== umpires.length)
+      throw new BadRequestException('No repitas ni identifiques dos veces al mismo árbitro.');
+    const existing = game.umpireRatings ?? new Map<string, UmpireRating[]>();
+    for (const umpireId of [...existing.keys()]) if (!umpires.some(item => item.umpireId === umpireId)) existing.delete(umpireId);
+    game.umpireAssignments = umpires; game.umpireRatings = existing;
+    return this.umpireRatings(gameId, tournamentId);
+  }
+
+  umpireRatings(gameIdRaw: string, tournamentIdRaw: string): UmpireRatingsSnapshot {
+    const gameId = this.requireText(gameIdRaw, 'gameId'), tournamentId = this.requireText(tournamentIdRaw, 'tournamentId');
+    this.getTournamentOrThrow(tournamentId); const game = this.getOrCreateGame(gameId, tournamentId);
+    const umpires = (game.umpireAssignments ?? []).map(umpire => {
+      const ratings = game.umpireRatings?.get(umpire.umpireId) ?? [];
+      return { ...umpire, count: ratings.length, average: ratings.length ? ratings.reduce((sum, rating) => sum + rating.score, 0) / ratings.length : null };
+    });
+    return { gameId, tournamentId, umpires };
+  }
+
+  @OfficialMutation
+  rateGameUmpire(gameIdRaw: string, tournamentIdRaw: string, umpireIdRaw: string, identificationRaw: string, actorIdRaw: string, scoreRaw: number) {
+    const gameId = this.requireText(gameIdRaw, 'gameId'), tournamentId = this.requireText(tournamentIdRaw, 'tournamentId'), umpireId = this.requireText(umpireIdRaw, 'umpireId');
+    const identification = this.normalizeIdentificationNumber(identificationRaw, 'identificación del participante'), actorId = this.requireText(actorIdRaw, 'actorId');
+    const tournament = this.getTournamentOrThrow(tournamentId), game = this.getOrCreateGame(gameId, tournamentId);
+    if (game.officialState.status !== 'final') throw new ConflictException('Solo puedes calificar árbitros después de finalizar el partido.');
+    const umpire = (game.umpireAssignments ?? []).find(item => item.umpireId === umpireId);
+    if (!umpire) throw new NotFoundException('El árbitro no está asignado a este partido.');
+    if (!Number.isSafeInteger(scoreRaw) || scoreRaw < 1 || scoreRaw > 5) throw new BadRequestException('La calificación debe ser un número entero entre 1 y 5.');
+    const person = this.verifiedPerson?.(identification);
+    if (!person || person.actorId !== actorId)
+      throw new ForbiddenException('La cédula debe pertenecer a la cuenta autenticada y estar verificada.');
+    let present = false;
+    for (const sheet of game.teamSheets.values()) {
+      if (sheet.managerId === actorId || sheet.presentPlayers.includes(identification) || sheet.presentOfficials.some(official => official.identificationNumber === identification)) present = true;
+    }
+    if (!present) throw new ForbiddenException('Solo los actores presentes en el partido pueden calificar a los árbitros.');
+    const ratings = game.umpireRatings ?? new Map<string, UmpireRating[]>();
+    const list = ratings.get(umpireId) ?? [];
+    if (list.some(rating => rating.actorId === actorId)) throw new ConflictException('Tu cuenta ya calificó a este árbitro en este partido.');
+    list.push({ actorId, score: scoreRaw, at: this.nowIso() }); ratings.set(umpireId, list); game.umpireRatings = ratings;
+    const total = list.reduce((sum, rating) => sum + rating.score, 0);
+    return { umpireId, count: list.length, average: total / list.length };
   }
 
   @OfficialMutation

@@ -7,6 +7,7 @@ const { renderToStaticMarkup } = require('react-dom/server');
 const { AppRouterContext } = require('next/dist/shared/lib/app-router-context.shared-runtime');
 const { officialGameResult, readOfficialObservation, createPrivateState, calculateOfficialStandings, demoProfileLocation } = require('@playsport/shared');
 const catalog = require('../app/demo/[slug]/use-public-official-games');
+const personalCalendar = require('../app/demo/[slug]/use-personal-calendar');
 const navigation = require('../app/navigation-hooks');
 const board = require('../app/demo/[slug]/official-run-scoring');
 const Result = require('../app/demo/[slug]/official-result').default;
@@ -91,6 +92,28 @@ test('official calendar card links the selected game and preserves technical res
   assert.match(html, /href="\/demo\/events-map\?official=selected-official"/);
   assert.doesNotMatch(html, /Partidos oficiales de la fecha|No son los ejemplos de abajo|google.com\/maps/);
 });
+test('calendar separates roster games, other tournament games and local games without duplicating them', t => {
+  const located = { ...game, details: { ...game.details, ...demoProfileLocation } };
+  const own = { ...located, gameId: 'own-game', details: { ...located.details, stateId: 'VE-D', municipalityId: 'VE-D:girardot' } };
+  const related = { ...located, gameId: 'related-game' };
+  const nearby = { ...located, gameId: 'nearby-game', tournamentId: 'another-tour' };
+  mockCatalog(t, [own, related, nearby]); mockFilters(t);
+  t.mock.method(personalCalendar, 'default', () => ({ loading: false, error: '', refresh() {}, data: {
+    accountId: 'account', assignments: [{ gameId: own.gameId, tournamentId: own.tournamentId, roles: ['player'] }], tournaments: [own.tournamentId]
+  } }));
+  const html = render(Cartelera);
+  assert.ok(html.indexOf('Mis partidos') < html.indexOf('Otros partidos de mis torneos'));
+  assert.ok(html.indexOf('Otros partidos de mis torneos') < html.indexOf('Otros partidos ·'));
+  assert.match(html, /Tu partido · Roster actual/);
+  for (const id of ['own-game', 'related-game', 'nearby-game']) assert.equal((html.match(new RegExp(`data-official-game-id="${id}"`, 'g')) ?? []).length, 1);
+});
+test('calendar never reports an empty personal schedule when account lookup fails', t => {
+  mockCatalog(t, []); mockFilters(t);
+  t.mock.method(personalCalendar, 'default', () => ({ loading: false, error: 'No se pudieron consultar tus partidos.', data: null, refresh() {} }));
+  const html = render(Cartelera);
+  assert.match(html, /No se pudieron consultar tus partidos/);
+  assert.doesNotMatch(html, /No tienes partidos asignados/);
+});
 test('cartelera integrates matching official games and archives in one chronological list with accurate status counts', t => {
   const located = { ...game, details: { ...game.details, ...demoProfileLocation } };
   mockCatalog(t, [located,
@@ -98,7 +121,8 @@ test('cartelera integrates matching official games and archives in one chronolog
     { ...located, gameId: 'pending-protest', status: 'protested', protest: { ...protest, resolution: null }, details: { ...located.details, time: '20:00' } }]);
   mockFilters(t);
   const html = render(Cartelera);
-  assert.equal((html.match(/class="eventsResults"/g) ?? []).length, 1);
+  assert.equal((html.match(/class="eventsResults"/g) ?? []).length, 3);
+  assert.match(html, /Mis partidos/); assert.match(html, /Otros partidos de mis torneos/);
   assert.equal((html.match(/class="eventsGameGrid"/g) ?? []).length, 1);
   assert.match(html, /6 partidos/);
   assert.match(html, /En juego: 1/);

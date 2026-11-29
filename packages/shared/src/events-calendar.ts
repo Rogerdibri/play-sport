@@ -49,7 +49,7 @@ export function isCalendarFilters(value: unknown): value is CalendarFilters {
   if (!value || typeof value !== 'object' || !('date' in value) || !('stateId' in value) || !('municipalityId' in value)) return false;
   const state = venezuelaStates.find(item => item.id === value.stateId);
   return (value.date === '' || isCalendarDate(value.date)) && (value.stateId === '' && value.municipalityId === '' || Boolean(state &&
-    (state.municipalities.length === 0 ? value.municipalityId === '' : state.municipalities.some(m => m.id === value.municipalityId))));
+    (value.municipalityId === '' || state.municipalities.some(m => m.id === value.municipalityId))));
 }
 export function calendarGames(games: readonly CalendarGame[], venues: readonly CalendarVenue[], filters: CalendarFilters): CalendarGame[] {
   if (!isCalendarFilters(filters) || !isCalendarDate(filters.date)) throw new Error('Revisa la fecha, el estado y el municipio seleccionados.');
@@ -58,14 +58,36 @@ export function calendarGames(games: readonly CalendarGame[], venues: readonly C
     const venue = byId.get(game.venueId);
     if (!venue) throw new Error(`El partido ${game.id} no tiene una sede válida.`);
     return game.date === filters.date && (!filters.stateId ||
-      venue.stateId === filters.stateId && venue.municipalityId === filters.municipalityId);
+      venue.stateId === filters.stateId && (!filters.municipalityId || venue.municipalityId === filters.municipalityId));
   }).sort((a, b) => a.time.localeCompare(b.time) || a.id.localeCompare(b.id));
 }
 export function calendarOfficialGames(games: readonly OfficialStandingGame[], filters: CalendarFilters): OfficialStandingGame[] {
   if (!isCalendarFilters(filters) || !isCalendarDate(filters.date)) throw new Error('Revisa la fecha, el estado y el municipio seleccionados.');
   return games.filter(game => game.details?.date === filters.date && (!filters.stateId ||
-    game.details.stateId === filters.stateId && game.details.municipalityId === filters.municipalityId))
+    game.details.stateId === filters.stateId && (!filters.municipalityId || game.details.municipalityId === filters.municipalityId)))
     .sort((a, b) => (a.details?.time ?? '').localeCompare(b.details?.time ?? '') || a.gameId.localeCompare(b.gameId));
+}
+export function calendarOfficialGameKey(game: Pick<OfficialStandingGame, 'tournamentId' | 'gameId'>): string {
+  return JSON.stringify([game.tournamentId, game.gameId]);
+}
+export function groupOfficialCalendarGames(games: readonly OfficialStandingGame[], filters: CalendarFilters,
+  assigned: ReadonlySet<string>, tournaments: ReadonlySet<string>) {
+  if (!isCalendarFilters(filters) || !isCalendarDate(filters.date)) throw new Error('Revisa la fecha, el estado y el municipio seleccionados.');
+  const own: OfficialStandingGame[] = [], related: OfficialStandingGame[] = [], nearby: OfficialStandingGame[] = [];
+  const seen = new Set<string>();
+  const sorted = games.filter(game => game.details?.date === filters.date)
+    .slice().sort((first, second) => (first.details?.time ?? '').localeCompare(second.details?.time ?? '') ||
+      first.tournamentId.localeCompare(second.tournamentId) || first.gameId.localeCompare(second.gameId));
+  for (const game of sorted) {
+    const key = calendarOfficialGameKey(game);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    if (assigned.has(key)) own.push(game);
+    else if (tournaments.has(game.tournamentId)) related.push(game);
+    else if (!filters.stateId || game.details?.stateId === filters.stateId && (!filters.municipalityId || game.details.municipalityId === filters.municipalityId))
+      nearby.push(game);
+  }
+  return { own, related, nearby };
 }
 export function calendarScoreLabel(game: CalendarGame): string {
   if (game.status === 'cancelled') return 'No se disputó el partido.';

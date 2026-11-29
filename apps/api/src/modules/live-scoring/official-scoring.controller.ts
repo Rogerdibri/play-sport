@@ -396,6 +396,34 @@ export class OfficialScoringController {
     return this.officialScoringService.configureGameAuthorization(command);
   }
 
+  @Get('games/:gameId/umpires')
+  getGameUmpires(@Param('gameId') gameId: string, @Query('tournamentId') tournamentId: string) {
+    return this.officialScoringService.umpireRatings(gameId, this.requireQuery(tournamentId, 'tournamentId'));
+  }
+
+  @Post('games/:gameId/umpires')
+  configureGameUmpires(@Req() req: IncomingMessage, @Param('gameId') gameId: string,
+    @Body() body: { tournamentId: string; actorRole: 'organizer' | 'scorekeeper'; umpires: Array<{ identificationNumber: string; position: 'plate' | 'base' }> }) {
+    if (!this.accounts) throw new ForbiddenException('La asignación requiere una cuenta autenticada.');
+    const account = this.accounts.authenticate(accountToken(req));
+    if (account.identity?.status !== 'verified' || !account.identity.actorId) throw new ForbiddenException('Verifica tu identidad antes de asignar árbitros.');
+    if (!body || typeof body.tournamentId !== 'string' || !['organizer', 'scorekeeper'].includes(body.actorRole) || !Array.isArray(body.umpires))
+      throw new BadRequestException('La asignación de árbitros no es válida.');
+    return this.officialScoringService.configureGameUmpires(gameId, body.tournamentId, account.identity.actorId, body.actorRole, body.umpires);
+  }
+
+  @Post('games/:gameId/umpires/:umpireId/rating')
+  rateGameUmpire(@Req() req: IncomingMessage, @Param('gameId') gameId: string, @Param('umpireId') umpireId: string,
+    @Body() body: { tournamentId: string; score: number }) {
+    if (!this.accounts) throw new ForbiddenException('La calificación requiere una cuenta autenticada.');
+    const account = this.accounts.authenticate(accountToken(req));
+    if (account.identity?.status !== 'verified' || !account.identity.actorId || !account.identity.identification)
+      throw new ForbiddenException('Verifica tu identidad antes de calificar a un árbitro.');
+    if (!body || typeof body.tournamentId !== 'string') throw new BadRequestException('La calificación no es válida.');
+    return this.officialScoringService.rateGameUmpire(gameId, body.tournamentId, umpireId,
+      account.identity.identification, account.identity.actorId, body.score);
+  }
+
   @Get('games/:gameId/authorization')
   getGameAuthorization(
     @Param('gameId') gameId: string,

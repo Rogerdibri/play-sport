@@ -65,7 +65,7 @@ function mockContext(t, demo = true) {
   t.mock.method(
     require('../app/navigation-hooks'),
     'useNavigationDraft',
-    () => [null, assert.fail, true],
+    (key, initial) => [key === 'events-map:filters' ? initial : null, assert.fail, true],
   );
   t.mock.method(require('../app/navigation-hooks'), 'useScreenBack', () => {});
   t.mock.method(

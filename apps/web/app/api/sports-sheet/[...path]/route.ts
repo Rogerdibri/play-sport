@@ -10,6 +10,7 @@ async function handle(request: NextRequest, context: { params: Promise<{ path: s
   const scorerManagement = path.length === 1 && path[0] === 'scorekeeper-tournaments';
   const scorerExtra = path.length === 1 && path[0] === 'scorekeeper-extra' && request.method === 'POST';
   const scorerGames = path.length === 1 && path[0] === 'scorekeeper-games' && request.method === 'GET';
+  const calendarContext = path.length === 1 && path[0] === 'calendar-context' && request.method === 'GET';
   const scorerStats = path.length === 1 && path[0] === 'scorekeeper-statistics' && request.method === 'GET';
   const substitutions = path.length === 1 && path[0] === 'scorekeeper-substitutions';
   const scopedScorer = scorerStats || substitutions && request.method === 'GET';
@@ -18,7 +19,7 @@ async function handle(request: NextRequest, context: { params: Promise<{ path: s
   const career = path.length === 1 && path[0] === 'career' && request.method === 'GET';
   const published = path.length === 2 && path[0] === 'public' && /^[a-zA-Z0-9_-]{24}$/.test(path[1]);
   if (request.nextUrl.search && !statistics && !career && !totals && !scopedScorer ||
-      !own && !published && !statistics && !career && !management && !totals && !scorerManagement && !scorerExtra && !scorerGames && !scorerStats && !substitutions || published && request.method !== 'GET' ||
+      !own && !published && !statistics && !career && !management && !totals && !scorerManagement && !scorerExtra && !scorerGames && !scorerStats && !substitutions && !calendarContext || published && request.method !== 'GET' ||
       (statistics || career || totals || scopedScorer) && [...request.nextUrl.searchParams.keys()].some(key =>
         !(scopedScorer ? ['tournamentId', 'gameId'] : totals ? ['tournamentId', 'teamId'] : career ? ['source'] : ['mode', 'source', ...statisticsFilterKeys]).includes(key) ||
         request.nextUrl.searchParams.getAll(key).length !== 1))
