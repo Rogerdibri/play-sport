@@ -11,8 +11,8 @@ const items = [
   { id: 'events', label: 'Cartelera', path: '/demo/events-map', icon: 'M4 5h16v16H4ZM8 3v4m8-4v4M4 11h16M8 15h2m4 0h2m-8 3h2' },
 ] as const;
 
-export default function MobileBottomNavigation({ pathname, hasRole, disabled, onWelcome }: {
-  pathname: string; hasRole: boolean; disabled: boolean; onWelcome: () => void;
+export default function MobileBottomNavigation({ pathname, hasRole, disabled, onRoleHome, onRoleChoice }: {
+  pathname: string; hasRole: boolean; disabled: boolean; onRoleHome: () => void; onRoleChoice: () => void;
 }) {
   const active = pathname === '/' ? hasRole ? 'home' : 'roles'
     : pathname === '/account' || accountSectionForPath(pathname) ? 'profile'
@@ -22,7 +22,7 @@ export default function MobileBottomNavigation({ pathname, hasRole, disabled, on
       const content = <><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor"
         strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={item.icon} /></svg><span>{item.label}</span></>;
       return item.path === '/' ? <button key={item.id} type="button" disabled={disabled}
-        aria-current={active === item.id ? 'page' : undefined} onClick={onWelcome}>{content}</button>
+        aria-current={active === item.id ? 'page' : undefined} onClick={item.id === 'roles' ? onRoleChoice : onRoleHome}>{content}</button>
         : <Link key={item.id} href={item.path} aria-disabled={disabled || undefined}
           aria-current={active === item.id ? 'page' : undefined} tabIndex={disabled ? -1 : undefined}>{content}</Link>;
     })}

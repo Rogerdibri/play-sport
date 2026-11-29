@@ -15,7 +15,7 @@ const labels = ['Inicio', 'Mi cuenta', 'Elegir rol', 'Marketplace', 'Cartelera']
 test('web bottom navigation retains all five destinations before and after choosing a role', () => {
   for (const hasRole of [false, true]) {
     let welcomes = 0;
-    const tree = WebNavigation({ pathname: '/', hasRole, disabled: false, onWelcome: () => welcomes++ });
+    const tree = WebNavigation({ pathname: '/', hasRole, disabled: false, onRoleHome: () => welcomes++, onRoleChoice: () => welcomes++ });
     const controls = React.Children.toArray(tree.props.children);
     assert.deepEqual(controls.map(node => nodes(node).find(child => child.type === 'span').props.children), labels);
     assert.deepEqual(controls.map(node => node.props.href ?? '/'), ['/', '/account', '/', '/demo/marketplace', '/demo/events-map']);
@@ -28,7 +28,7 @@ test('web bottom navigation retains all five destinations before and after choos
 
 test('web selection follows routes and busy navigation cannot be reached by keyboard', () => {
   for (const [pathname, index] of [['/profile', 1], ['/account', 1], ['/wallet', 1], ['/account/security', 1], ['/sports-sheet', 1], ['/sports-sheet/statistics', 1], ['/sports-sheet/career', 1], ['/demo/marketplace', 3], ['/demo/events-map', 4]]) {
-    const tree = WebNavigation({ pathname, hasRole: false, disabled: true, onWelcome() {} });
+    const tree = WebNavigation({ pathname, hasRole: false, disabled: true, onRoleHome() {}, onRoleChoice() {} });
     const controls = React.Children.toArray(tree.props.children);
     assert.equal(controls[index].props['aria-current'], 'page');
     for (const node of controls) {

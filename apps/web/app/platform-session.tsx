@@ -18,7 +18,7 @@ type SessionContext = {
   homeRevision: number;
   account: AccountProfile | null;
   // eslint-disable-next-line no-unused-vars -- Type-only callback parameter.
-  enter: (session: DemoSession) => void; clear: () => void;
+  enter: (session: DemoSession) => void; clear: () => void; roleHome: () => void;
   reportNavigationError: (_message: string) => void; // eslint-disable-line no-unused-vars
   registerNavigationBusy: () => () => void;
   registerScreenBack: (_action: () => void, _priority: number) => () => void; // eslint-disable-line no-unused-vars
@@ -151,6 +151,11 @@ export default function PlatformSession({ children }: { children: ReactNode }) {
       } catch { setError('No se pudieron recordar tus preferencias. Permite el almacenamiento local del navegador.'); }
     }
   }, [testerAccountId]);
+  const roleHome = useCallback(() => {
+    routes.current = ['/'];
+    setError('');
+    if (pathname !== '/') router.push('/');
+  }, [router, pathname]);
   const clear = useCallback(() => {
     try {
       // A missing choice restores the remembered role; null keeps this tab on the welcome.
@@ -176,7 +181,7 @@ export default function PlatformSession({ children }: { children: ReactNode }) {
     else routes.current = ['/'];
     router.push(destination);
   };
-  return <Context.Provider value={{ session, ready: ready && accountReady, account, localTester: Boolean(testerAccountId), homeRevision, enter, clear, reportNavigationError, registerNavigationBusy, registerScreenBack }}>
+  return <Context.Provider value={{ session, ready: ready && accountReady, account, localTester: Boolean(testerAccountId), homeRevision, enter, clear, roleHome, reportNavigationError, registerNavigationBusy, registerScreenBack }}>
     <div style={{ display: 'contents' }} onClickCapture={(event) => {
       if (busyCount.current === 0 && !navigationError) return;
       const target = event.target instanceof globalThis.Element ? event.target.closest('a,button') : null;
@@ -192,7 +197,7 @@ export default function PlatformSession({ children }: { children: ReactNode }) {
       <Link href="/" className="platformBrand">PlaySport {accountPage ? <small>Cuenta</small> : null}</Link>
       {!accountPage ? <span className="platformSessionIdentity">{session ? <SessionIdentity /> : 'Sin rol seleccionado'}</span> : null}
       <nav aria-label="Navegación de la plataforma">
-        <button className="managerButtonOutline" type="button" onClick={clear}
+        <button className="managerButtonOutline" type="button" onClick={roleHome}
           disabled={!ready || !accountReady || navigationBusy || Boolean(navigationError)}>Inicio</button>
         {account ? <Link href="/favorites">Mis favoritos</Link> : null}
         {session ? <button className="managerButtonOutline" type="button" onClick={clear}
@@ -209,7 +214,7 @@ export default function PlatformSession({ children }: { children: ReactNode }) {
     <AccountNavigation pathname={pathname} />
     {children}
     <MobileBottomNavigation pathname={pathname} hasRole={Boolean(session)}
-      disabled={!ready || !accountReady || navigationBusy || Boolean(navigationError)} onWelcome={clear} />
+      disabled={!ready || !accountReady || navigationBusy || Boolean(navigationError)} onRoleHome={roleHome} onRoleChoice={clear} />
     </div>
   </Context.Provider>;
 }
