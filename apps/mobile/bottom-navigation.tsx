@@ -1,10 +1,10 @@
 import { sportsTheme } from '@playsport/shared';
 import { Pressable, SafeAreaView, StyleSheet, Text, View } from 'react-native';
 
-export type BottomDestination = 'home' | 'profile' | 'roles' | 'marketplace' | 'events';
+export type BottomDestination = 'home' | 'profile' | 'marketplace' | 'events';
 const items: ReadonlyArray<{ id: BottomDestination; label: string }> = [
   { id: 'home', label: 'Inicio' }, { id: 'profile', label: 'Mi cuenta' },
-  { id: 'roles', label: 'Elegir rol' }, { id: 'marketplace', label: 'Marketplace' },
+  { id: 'marketplace', label: 'Marketplace' },
   { id: 'events', label: 'Cartelera' },
 ];
 
@@ -13,8 +13,6 @@ function Icon({ id, color }: { id: BottomDestination; color: string }) {
   return <View style={styles.icon} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
     {id === 'home' ? <><View style={[styles.roof, line]} /><View style={[styles.house, line]} /></>
       : id === 'profile' ? <><View style={[styles.head, line]} /><View style={[styles.shoulders, line]} /></>
-      : id === 'roles' ? <><View style={[styles.arrowRight, line]} /><View style={[styles.arrowLeft, line]} />
-        <View style={[styles.upperLine, { backgroundColor: color }]} /><View style={[styles.lowerLine, { backgroundColor: color }]} /></>
       : id === 'marketplace' ? <><View style={[styles.shop, line]} /><View style={[styles.awning, line]} /><View style={[styles.door, line]} /></>
       : <><View style={[styles.calendar, line]} /><View style={[styles.calendarLine, { backgroundColor: color }]} />
         <View style={[styles.calendarDate, { backgroundColor: color }]} /></>}

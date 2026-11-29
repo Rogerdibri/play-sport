@@ -23,9 +23,7 @@ export function notifyInstitutionLogosChanged() {
   globalThis.localStorage.setItem(institutionLogosChangedKey, globalThis.crypto.randomUUID());
 }
 export default function InstitutionalLogos({ children }: { children: ReactNode }) {
-  const [entities, setEntities] = useState<InstitutionLogo[]>([]),
-    [error, setError] = useState(''),
-    revision = useRef(0);
+  const [entities, setEntities] = useState<InstitutionLogo[]>([]), revision = useRef(0);
   const load = useCallback(async () => {
     const current = ++revision.current;
     try {
@@ -34,13 +32,9 @@ export default function InstitutionalLogos({ children }: { children: ReactNode }
       if (!response.ok || !body || typeof body !== 'object' || !('entities' in body))
         throw new Error('No se pudieron cargar los logos compartidos.');
       const next = readInstitutionLogos(body.entities);
-      if (current === revision.current) {
-        setEntities(next);
-        setError('');
-      }
-    } catch (value) {
-      if (current === revision.current)
-        setError(value instanceof Error ? value.message : 'No se pudieron cargar los logos.');
+      if (current === revision.current) setEntities(next);
+    } catch {
+      // Los logos opcionales no deben añadir mensajes técnicos a la interfaz.
     }
   }, []);
   useEffect(() => {
@@ -63,14 +57,7 @@ export default function InstitutionalLogos({ children }: { children: ReactNode }
   return (
     <Context.Provider value={entities}>
       <DemoLogos.Provider value={true}>
-        {error ? (
-          <div className="institutionLogoWarning" role="alert">
-            {error}{' '}
-            <button type="button" onClick={() => void load()}>
-              Recargar logos
-            </button>
-          </div>
-        ) : null}
+        {null}
         {children}
       </DemoLogos.Provider>
     </Context.Provider>

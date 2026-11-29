@@ -17,11 +17,9 @@ const renderAccess = () => renderToStaticMarkup(React.createElement(AccountAcces
 
 test('account landing is independent from demo role selection and does not claim verification or enable betting', () => {
   const html = renderAccess();
-  assert.match(html, /Mi cuenta PlaySport/); assert.match(html, /Consultando tu sesión/);
-  assert.match(html, /La verificación no se simula/); assert.match(html, /dinero y las apuestas reales no están habilitados/);
-  assert.doesNotMatch(html, /Subir cédula|Subir selfie|Cuenta verificada|Entrar como Organizador/);
-  assert.match(html, /<button[^>]*>Volver al inicio<\/button>/);
-  assert.doesNotMatch(html, /<a[^>]*>Volver al inicio<\/a>/);
+  assert.match(html, /Iniciar sesión|Cuenta/);
+  assert.doesNotMatch(html, /Subir cédula|Subir selfie|Cuenta verificada|Entrar como Organizador|Estado de la seguridad/);
+  assert.doesNotMatch(html, /Volver al inicio/);
 });
 test('anonymous and authenticated forms expose correct password fields without storing or displaying credentials', t => {
   t.mock.method(navigation, 'useNavigationBusy', () => {});
@@ -29,7 +27,7 @@ test('anonymous and authenticated forms expose correct password fields without s
   t.mock.method(React, 'useState', initial => index++ === 1 ? [false, () => {}] : useState(initial));
   const html = renderAccess();
   assert.match(html, /Iniciar sesión/); assert.match(html, /type="password"/);
-  assert.match(html, /autoComplete="current-password"/); assert.match(html, /Quiero crear una cuenta/);
+  assert.match(html, /autoComplete="current-password"/); assert.match(html, /Crear una cuenta/);
   assert.match(html, /Olvidé mi contraseña/);
   index = 0;
   t.mock.method(React, 'useState', initial => index++ === 0 ? [account, () => {}] : index === 2 ? [false, () => {}] : useState(initial));

@@ -2421,12 +2421,40 @@ details.sportsSheetRole { margin-top: 0.9rem; }
 	.accountHub .accountHubMobileAccess { display: inline-flex; align-items: center; justify-self: start; min-height: 44px; }
 	html { scroll-padding-bottom: calc(80px + env(safe-area-inset-bottom, 0px)); }
 	body { padding-bottom: calc(80px + env(safe-area-inset-bottom, 0px)); }
+	.platformNav {
+		position: fixed;
+		z-index: 50;
+		top: 0;
+		left: 0;
+		right: 0;
+		width: 100%;
+		min-height: 60px;
+		margin: 0;
+		padding: 6px max(8px, env(safe-area-inset-right, 0px)) 6px max(8px, env(safe-area-inset-left, 0px));
+		display: grid;
+		grid-template-columns: 48px minmax(0, 1fr) 48px;
+		gap: 8px;
+		align-items: center;
+		flex-wrap: nowrap;
+		border-bottom: 1px solid var(--sport-border);
+		background: var(--sport-surface, #fff);
+		box-shadow: 0 4px 14px rgba(16,33,45,.10);
+	}
+	.platformNav.liveScoringNavigation { position: relative; }
+	.platformNav .platformBack { flex-basis: auto; }
+	.platformNav .platformBack button { width:48px; height:48px; min-height:48px; padding:0; font-size:0; }
+	.platformNav .platformBack button::before { content:'‹'; font-size:30px; line-height:1; }
+	.platformNav .platformBrand { justify-self:center; text-align:center; font-size:1.05rem; }
+	.platformNav .platformBrand small { display:none; }
+	.platformNav .platformMenu { grid-column:3; grid-row:1; }
+	.platformNav .sponsorStrip { display:none; }
+	body { padding-top: 60px; }
 	.mobileBottomNavigation {
 		position: fixed;
 		z-index: 10;
 		inset: auto 0 0;
 		display: grid;
-		grid-template-columns: repeat(5, minmax(0, 1fr));
+		grid-template-columns: repeat(4, minmax(0, 1fr));
 		padding: 6px max(4px, env(safe-area-inset-right, 0px)) calc(6px + env(safe-area-inset-bottom, 0px)) max(4px, env(safe-area-inset-left, 0px));
 		border-top: 1px solid #343438;
 		background: var(--sport-ink);
@@ -3158,6 +3186,17 @@ details.sportsSheetRole { margin-top: 0.9rem; }
 	outline-offset: 3px;
 }
 
+.platformMenu { position: relative; margin-left: auto; }
+.platformMenu summary { width: 48px; height: 48px; list-style: none; cursor: pointer; display: grid; align-content: center; justify-content: center; gap: 5px; border: 1px solid rgba(17,56,77,.3); border-radius: 8px; background:#fff; box-shadow:0 2px 6px rgba(16,33,45,.08); }
+.platformMenu summary::-webkit-details-marker { display: none; }
+.platformMenu summary span { display:block; width:22px; height:2px; background:var(--text-main); }
+.platformMenuPanel { position:absolute; right:0; top:56px; z-index:100; width:min(280px, calc(100vw - 2rem)); display:grid; gap:6px; padding:10px; border:1px solid var(--sport-border); border-radius:8px; background:#fff; box-shadow:0 12px 30px rgba(16,33,45,.18); }
+.platformMenuIdentity { display:grid; gap:2px; margin:0; padding:8px 10px; }
+.platformMenuIdentity span { color:var(--text-soft); font-size:.72rem; }
+.platformMenuIdentity strong { font-size:.9rem; }
+.platformMenuAction { display:flex; align-items:center; min-height:44px; width:100%; border:0; border-radius:6px; padding:8px 10px; background:transparent; color:var(--text-main); font:inherit; font-weight:700; text-decoration:none; text-align:left; cursor:pointer; }
+.platformMenuAction:hover { background:var(--sport-accent-soft); }
+.platformMenuAction:disabled { opacity:.5; cursor:not-allowed; }
 .platformNav nav > .platformAccountIdentity {
 	gap: 0.6rem;
 	text-align: left;
@@ -3865,6 +3904,28 @@ p.assignedSource { margin: 0 0 0.35rem; }
 }
 .accountPage { max-width: 880px; margin-inline: auto; }
 .accountFields { display: grid; gap: 16px; border: 0; padding: 0; margin: 0 0 16px; min-width: 0; }
+.accountPage:has(> .managerCard) { min-height: calc(100dvh - 144px); align-content: center; }
+.accountTextAction { min-height:44px; border:0; background:transparent; color:var(--sport-accent); font:700 .9rem/1.2 inherit; cursor:pointer; }
+.accountInlineNotice { max-width:520px; width:calc(100% - 32px); margin-inline:auto; }
+.accountLoading { max-width:520px; margin:24px auto; text-align:center; color:var(--text-soft); }
+@media (max-width:700px) {
+  .accountAccessCard { max-width:440px; }
+}
+.accountWelcomeCompact { margin:-20px -16px 16px; padding:16px; border-radius:8px 8px 0 0; background:var(--sport-ink); color:#fff; }
+.accountWelcomeCompact .eyebrow { margin:0 0 6px; color:#b8d1dd; }
+.accountWelcomeCompact h2 { margin:0 0 6px; font-size:1.05rem; }
+.accountWelcomeCompact p:last-child { margin:0; line-height:1.45; font-size:.86rem; }
+.accountAccessCard .accountFields { margin-bottom:8px; }
+.accountAccessCard .accountTextAction { width:100%; }
+@media (max-width:700px) {
+  .accountPage { max-width:none; width:100%; min-height:calc(100dvh - 140px); margin:0; padding:12px 12px 96px; align-content:start; }
+  .accountPage > .moduleHeader { display:none; }
+  .accountPage > .managerCard { width:100%; min-height:0; margin:0; padding:20px 16px; border-radius:8px; }
+  .accountPage .accountFields { gap:12px; }
+  .accountPage .accountFields .managerField { min-height:68px; }
+  .accountPage .accountFields input { height:48px; min-height:48px; }
+  .accountPage .accountFields button { width:100%; min-height:48px; }
+}
 .accountFields input { width: 100%; min-width: 0; box-sizing: border-box; }
 .personIdentityForm input[type="checkbox"] { width: 20px; min-height: 20px; vertical-align: middle; }
 .managerInscriptions { grid-column: 1 / -1; min-width: 0; }
@@ -4707,5 +4768,28 @@ p.assignedSource { margin: 0 0 0.35rem; }
 		display: block;
 		color: var(--sport-muted);
 		font-size: 0.85rem;
+	}
+}
+
+@media (max-width: 700px) {
+	.platformNav:not(.liveScoringNavigation) {
+		position: fixed;
+		top: 0;
+		right: 0;
+		left: 0;
+		width: 100%;
+		margin: 0;
+		box-sizing: border-box;
+	}
+}
+
+@media (max-width: 700px) {
+	.platformNav:not(.liveScoringNavigation) {
+		position: fixed;
+		top: 0;
+		right: 0;
+		left: 0;
+		width: 100%;
+		margin: 0;
 	}
 }

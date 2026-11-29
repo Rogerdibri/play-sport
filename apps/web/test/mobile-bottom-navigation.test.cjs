@@ -11,23 +11,23 @@ function nodes(tree) {
   return [tree, ...React.Children.toArray(tree.props.children).flatMap(nodes)];
 }
 
-const labels = ['Inicio', 'Mi cuenta', 'Elegir rol', 'Marketplace', 'Cartelera'];
-test('web bottom navigation retains all five destinations before and after choosing a role', () => {
+const labels = ['Inicio', 'Mi cuenta', 'Marketplace', 'Cartelera'];
+test('web bottom navigation retains four destinations before and after choosing a role', () => {
   for (const hasRole of [false, true]) {
     let welcomes = 0;
     const tree = WebNavigation({ pathname: '/', hasRole, disabled: false, onRoleHome: () => welcomes++, onRoleChoice: () => welcomes++ });
     const controls = React.Children.toArray(tree.props.children);
     assert.deepEqual(controls.map(node => nodes(node).find(child => child.type === 'span').props.children), labels);
-    assert.deepEqual(controls.map(node => node.props.href ?? '/'), ['/', '/account', '/', '/demo/marketplace', '/demo/events-map']);
-    controls[0].props.onClick(); controls[2].props.onClick();
-    assert.equal(welcomes, 2);
-    assert.equal(controls.filter(node => node.props['aria-current'] === 'page').length, 1);
-    assert.equal(controls[hasRole ? 0 : 2].props['aria-current'], 'page');
+    assert.deepEqual(controls.map(node => node.props.href ?? '/'), ['/', '/account', '/demo/marketplace', '/demo/events-map']);
+    controls[0].props.onClick();
+    assert.equal(welcomes, 1);
+    assert.equal(controls.filter(node => node.props['aria-current'] === 'page').length, hasRole ? 1 : 0);
+    if (hasRole) assert.equal(controls[0].props['aria-current'], 'page');
   }
 });
 
 test('web selection follows routes and busy navigation cannot be reached by keyboard', () => {
-  for (const [pathname, index] of [['/profile', 1], ['/account', 1], ['/wallet', 1], ['/account/security', 1], ['/sports-sheet', 1], ['/sports-sheet/statistics', 1], ['/sports-sheet/career', 1], ['/demo/marketplace', 3], ['/demo/events-map', 4]]) {
+  for (const [pathname, index] of [['/profile', 1], ['/account', 1], ['/wallet', 1], ['/account/security', 1], ['/sports-sheet', 1], ['/sports-sheet/statistics', 1], ['/sports-sheet/career', 1], ['/demo/marketplace', 2], ['/demo/events-map', 3]]) {
     const tree = WebNavigation({ pathname, hasRole: false, disabled: true, onRoleHome() {}, onRoleChoice() {} });
     const controls = React.Children.toArray(tree.props.children);
     assert.equal(controls[index].props['aria-current'], 'page');
@@ -48,17 +48,17 @@ function nativeNavigation() {
   return module.exports.default;
 }
 
-test('native bottom navigation exposes the same five accessible tabs and correct selected/disabled states', () => {
+test('native bottom navigation exposes the same four accessible tabs and correct selected/disabled states', () => {
   const NativeNavigation = nativeNavigation();
-  for (const active of ['home', 'profile', 'roles', 'marketplace', 'events', null]) {
+  for (const active of ['home', 'profile', 'marketplace', 'events', null]) {
     const selected = [];
     const controls = nodes(NativeNavigation({ active, disabled: false, onSelect: id => selected.push(id) }))
       .filter(node => node.type === 'Pressable');
     assert.deepEqual(controls.map(node => node.props.accessibilityLabel), labels);
     for (const node of controls) node.props.onPress();
-    assert.deepEqual(selected, ['home', 'profile', 'roles', 'marketplace', 'events']);
+    assert.deepEqual(selected, ['home', 'profile', 'marketplace', 'events']);
     assert.equal(controls.filter(node => node.props.accessibilityState.selected).length, active ? 1 : 0);
   }
-  const controls = nodes(NativeNavigation({ active: 'roles', disabled: true, onSelect() {} })).filter(node => node.type === 'Pressable');
+  const controls = nodes(NativeNavigation({ active: 'events', disabled: true, onSelect() {} })).filter(node => node.type === 'Pressable');
   assert.ok(controls.every(node => node.props.disabled && node.props.accessibilityState.disabled));
 });

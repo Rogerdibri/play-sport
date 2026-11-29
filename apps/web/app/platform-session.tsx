@@ -6,11 +6,10 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, ty
 import { accountChangedEvent, accountChangedKey, accountPhotoChangedEvent, accountPhotoChangedKey, readAccountProfile, type AccountProfile } from '@playsport/shared';
 import { demoProfileRedirect, demoSessionKey, localTestProfileKey, readDemoSession, readLocalTestProfile, type DemoSession } from './platform-navigation';
 import { normalizeAppRoutes, previousAppRoute } from './navigation-drafts';
-import AccountAvatar from './account-avatar';
-import SessionIdentity from './session-identity';
 import SponsorStrip from './sponsor-strip';
 import MobileBottomNavigation from './mobile-bottom-navigation';
 import AccountNavigation from './account-navigation';
+import PlatformMenu from './platform-menu';
 
 type SessionContext = {
   session: DemoSession | null; ready: boolean;
@@ -189,23 +188,13 @@ export default function PlatformSession({ children }: { children: ReactNode }) {
         event.preventDefault(); event.stopPropagation();
       }
     }}>
-    <header className="platformNav">
-      <div className="platformBack">
+    <header className={`platformNav${pathname === '/demo/live-scoring' ? ' liveScoringNavigation' : ''}`}>
+      {pathname === '/account' && !account ? null : <div className="platformBack">
         <button className="managerButtonOutline" type="button" onClick={goBack}
           disabled={!ready || !accountReady || (!canGoBack && !hasHomeBack) || navigationBusy || Boolean(navigationError)}>Volver atrás</button>
-      </div>
+      </div>}
       <Link href="/" className="platformBrand">PlaySport {accountPage ? <small>Cuenta</small> : null}</Link>
-      {!accountPage ? <span className="platformSessionIdentity">{session ? <SessionIdentity /> : 'Sin rol seleccionado'}</span> : null}
-      <nav aria-label="Navegación de la plataforma">
-        <button className="managerButtonOutline" type="button" onClick={roleHome}
-          disabled={!ready || !accountReady || navigationBusy || Boolean(navigationError)}>Inicio</button>
-        {account ? <Link href="/favorites">Mis favoritos</Link> : null}
-        {session ? <button className="managerButtonOutline" type="button" onClick={clear}
-          disabled={navigationBusy || Boolean(navigationError)}>Cambiar rol</button> : <Link href="/">Elegir rol</Link>}
-        <Link href="/account" className="platformAccountIdentity" aria-label="Mi cuenta" title={account?.displayName}>
-          {account ? <><AccountAvatar account={account} size={32} /><span><strong>{account.displayName}</strong><small>Mi cuenta</small></span></> : 'Mi cuenta'}
-        </Link>
-      </nav>
+      {pathname !== '/demo/live-scoring' ? <PlatformMenu /> : null}
       <SponsorStrip />
     </header>
     {error ? <p className="platformError managerWarning" role="alert">{error}</p> : null}
@@ -214,7 +203,8 @@ export default function PlatformSession({ children }: { children: ReactNode }) {
     <AccountNavigation pathname={pathname} />
     {children}
     <MobileBottomNavigation pathname={pathname} hasRole={Boolean(session)}
-      disabled={!ready || !accountReady || navigationBusy || Boolean(navigationError)} onRoleHome={roleHome} onRoleChoice={clear} />
+      disabled={!ready || !accountReady || navigationBusy || Boolean(navigationError)} onRoleHome={roleHome}
+      hidden={pathname === '/account' && !account} />
     </div>
   </Context.Provider>;
 }

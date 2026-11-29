@@ -31,11 +31,11 @@ export async function requestAccount(action: string, body?: Record<string, strin
 export default function AccountAccess({ section = 'security' }: { section?: 'profile' | 'security' }) {
   const { clear, ready } = usePlatformSession();
   const [account, setAccount] = useState<AccountProfile | null>(null);
-  const [loading, setLoading] = useState(true), [busy, setBusy] = useState(false);
+  const [, setLoading] = useState(true), [busy, setBusy] = useState(false);
   const [mode, setMode] = useState<'login' | 'register' | 'forgot'>('login');
   const [email, setEmail] = useState(''), [name, setName] = useState(''), [password, setPassword] = useState('');
   const [currentPassword, setCurrentPassword] = useState(''), [nextPassword, setNextPassword] = useState(''), [confirmation, setConfirmation] = useState('');
-  const [error, setError] = useState(''), [notice, setNotice] = useState(''), [attempt, setAttempt] = useState(0);
+  const [error, setError] = useState(''), [notice, setNotice] = useState('');
   const sending = useRef(false);
   useNavigationBusy(busy);
   useEffect(() => {
@@ -58,7 +58,7 @@ export default function AccountAccess({ section = 'security' }: { section?: 'pro
     };
     load(); globalThis.addEventListener(accountChangedEvent, changed); globalThis.addEventListener(accountPhotoChangedEvent, photoChanged); globalThis.addEventListener('storage', storage);
     return () => { active = false; globalThis.removeEventListener(accountChangedEvent, changed); globalThis.removeEventListener(accountPhotoChangedEvent, photoChanged); globalThis.removeEventListener('storage', storage); };
-  }, [attempt]);
+  }, []);
 
   const run = async (operation: () => Promise<void>) => {
     if (sending.current) { setError('Espera a que termine la operación anterior.'); return; }
@@ -99,14 +99,18 @@ export default function AccountAccess({ section = 'security' }: { section?: 'pro
   };
 
   return <main className="moduleView accountPage">
-    <header className="moduleHeader">
+    {!account ? null : <header className="moduleHeader">
       <p className="eyebrow">UNA CUENTA · TODOS TUS ROLES</p>
-      <h1>{account ? section === 'profile' ? 'Mi perfil' : 'Seguridad de mi cuenta' : 'Mi cuenta PlaySport'}</h1>
-      <p>Tu perfil, hoja deportiva, billetera y seguridad en un mismo lugar. El dinero y las apuestas reales no están habilitados.</p>
-    </header>
-    {error ? <p className="managerWarning" role="alert">{error}</p> : null}
-    {notice ? <p className="managerStatus success" role="status">{notice}</p> : null}
-    {loading ? <p role="status">Consultando tu sesión…</p> : !account ? <section className="managerCard managerStepCard">
+      <h1>{section === 'profile' ? 'Mi perfil' : 'Seguridad de mi cuenta'}</h1>
+    </header>}
+    {error ? <p className="managerWarning accountInlineNotice" role="alert">{error}</p> : null}
+    {notice ? <p className="managerStatus success accountInlineNotice" role="status">{notice}</p> : null}
+    {!account ? <section className="managerCard accountAccessCard">
+      <div className="accountWelcomeCompact">
+        <p className="eyebrow">BIENVENIDO A PLAYSPORT</p>
+        <h2>Tu deporte, tu equipo y tus juegos</h2>
+        <p>Consulta partidos, organiza torneos y sigue tu trayectoria desde una sola cuenta.</p>
+      </div>
       <h2>{mode === 'register' ? 'Crear mi cuenta' : mode === 'forgot' ? 'Recuperar mi contraseña' : 'Iniciar sesión'}</h2>
       <form onSubmit={submit}>
         <fieldset className="accountFields" disabled={busy}>
@@ -125,13 +129,12 @@ export default function AccountAccess({ section = 'security' }: { section?: 'pro
           <button className="managerButtonSolid" type="submit" aria-busy={busy}>{busy ? 'Procesando…' : mode === 'register' ? 'Crear cuenta' : mode === 'forgot' ? 'Enviarme el enlace' : 'Entrar a mi cuenta'}</button>
         </fieldset>
       </form>
-      <button type="button" className="managerButtonOutline" disabled={busy} onClick={() => {
+      <button type="button" className="accountTextAction" disabled={busy} onClick={() => {
         setMode(mode === 'login' ? 'register' : 'login'); setPassword(''); setError(''); setNotice('');
-      }}>{mode === 'login' ? 'Quiero crear una cuenta' : 'Ya tengo cuenta'}</button>
-      {mode === 'login' ? <button type="button" className="managerButtonOutline" disabled={busy} onClick={() => {
+      }}>{mode === 'login' ? 'Crear una cuenta' : 'Ya tengo cuenta'}</button>
+      {mode === 'login' ? <button type="button" className="accountTextAction" disabled={busy} onClick={() => {
         setMode('forgot'); setPassword(''); setError(''); setNotice('');
       }}>Olvidé mi contraseña</button> : null}
-      {error ? <button type="button" className="managerButtonOutline" disabled={busy} onClick={() => setAttempt(value => value + 1)}>Reintentar conexión</button> : null}
     </section> : <>
       {section === 'profile' ? <>
         <PersonIdentityForm key={`identity:${account.id}`} account={account} onSaved={setAccount} />
@@ -181,12 +184,12 @@ export default function AccountAccess({ section = 'security' }: { section?: 'pro
       </section>
       </>}
     </>}
-    <details className="managerCard managerStepCard">
+    {account ? <details className="managerCard managerStepCard">
       <summary>Estado de la seguridad y verificación</summary>
       <h2>La verificación no se simula</h2>
       <p>La identidad requiere revisión documental manual por un administrador autorizado. No hay reconocimiento facial automático ni prueba de presencia real; el correo continúa sin verificación externa.
         Las cuentas se guardan en SQLite local; el despliegue con PostgreSQL y los servicios externos son etapas posteriores.</p>
       <button className="managerButtonOutline" type="button" disabled={!ready || busy} onClick={clear}>Volver al inicio</button>
-    </details>
+    </details> : null}
   </main>;
 }

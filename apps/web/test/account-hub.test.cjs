@@ -40,7 +40,7 @@ test('choosing a role does not unlock a personal profile without an authenticate
   for (const role of platformRoles) {
     t.mock.method(session, 'usePlatformSession', () => ({ ready: true, account: null, session: { role: role.id }, registerNavigationBusy: () => () => {} }));
     const html = renderToStaticMarkup(React.createElement(ProfilePage));
-    assert.match(html, /Mi cuenta PlaySport/);
+    assert.match(html, /BIENVENIDO A PLAYSPORT|Iniciar sesión/);
     assert.doesNotMatch(html, /Recuperando tu perfil y su borrador|Acceso familiar|value="(?:fan|player|scorer|org)-demo"/);
   }
 });
