@@ -85,6 +85,14 @@ test('public result identifies technical winner and loser without implying the l
   assert.match(html, /por el acta, no por estas carreras/);
   assert.doesNotMatch(html, /Ganador: Locales|<input|<form|<button/);
 });
+test('only a pending scoreboard result receives the mobile hide class', () => {
+  const pending = render(Result, { game: { ...game, status: 'in_progress', protest: undefined }, hidePendingOnMobile: true });
+  assert.match(pending, /mobileScoringPendingResult/);
+  const final = render(Result, { game, hidePendingOnMobile: true });
+  assert.doesNotMatch(final, /mobileScoringPendingResult/);
+  assert.match(final, /Resultado determinado por mesa técnica/);
+  assert.doesNotMatch(render(Result, { game: { ...game, status: 'in_progress', protest: undefined } }), /mobileScoringPendingResult/);
+});
 test('official calendar card links the selected game and preserves technical results without adding a second list', () => {
   const html = render(Calendar, { game });
   assert.match(html, /data-official-game-id="selected-official"/);

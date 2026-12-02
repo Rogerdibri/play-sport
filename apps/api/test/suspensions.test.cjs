@@ -91,6 +91,36 @@ test('full reset clears counters, bases, log, all statistics and batting indexes
   const first = e.send({ scorecardCommand: { kind: 'pitch', value: 'ball' } });
   assert.equal(first.state.nextBatterId, 'AWAY0'); assert.equal(first.state.balls, 1);
 });
+test('time limit before the fifth inning closes archives the attempt and requires a replay', () => {
+  const e = setup();
+  e.send({ scorecardCommand: { kind: 'play', result: 'homeRun' } });
+  const before = e.state();
+  bad(() => e.send({ scorecardCommand: { kind: 'finish', finishReason: 'time-limit' } }), 400);
+  bad(() => e.suspend({ cause: 'time-limit', scoreHandling: 'keep' }), 409);
+  bad(() => e.suspend({ cause: 'time-limit', scoreHandling: 'reset', actorId: 'other' }), 403);
+  bad(() => e.suspend({ cause: 'time-limit', scoreHandling: 'reset', expectedOfficialVersion: before.state.officialVersion - 1 }), 409);
+  assert.deepEqual(e.state(), before);
+  const result = e.suspend({ cause: 'time-limit', scoreHandling: 'reset', reason: 'Exceso de tiempo' });
+  assert.equal(result.state.status, 'suspended');
+  assert.equal(result.state.suspension.cause, 'time-limit');
+  assert.equal(result.state.awayScore, 0);
+  assert.equal(e.service.suspensionArchive('one', 'tour', result.state.suspension.id).state.awayScore, before.state.awayScore);
+  assert.equal(e.reschedule().state.status, 'scheduled');
+});
+test('time limit after the fifth inning closes keeps the score and rejects replay', () => {
+  const e = setup();
+  e.send({ scorecardCommand: { kind: 'play', result: 'homeRun' } });
+  for (let count = 0; count < 30; count++) e.send({ scorecardCommand: { kind: 'play', result: 'battedOut' } });
+  const before = e.state();
+  assert.equal(before.state.inning, 6);
+  bad(() => e.suspend({ cause: 'time-limit', scoreHandling: 'reset' }), 409);
+  bad(() => e.send({ scorecardCommand: { kind: 'finish', finishReason: 'time-limit' }, expectedOfficialVersion: before.state.officialVersion - 1 }), 409);
+  assert.deepEqual(e.state(), before);
+  const result = e.send({ scorecardCommand: { kind: 'finish', finishReason: 'time-limit' } });
+  assert.equal(result.state.status, 'final');
+  assert.equal(result.state.awayScore, before.state.awayScore);
+  assert.match(result.state.lastPlay, /exceso de tiempo/i);
+});
 test('suspension rejects unauthorized actors, invalid causes or decisions and stale versions atomically', () => {
   const e = setup(); const before = e.state();
   for (const patch of [{ actorId: 'other' }, { actorId: 'org', actorRole: 'scorekeeper' }, { actorId: 'score', actorRole: 'organizer' },
@@ -178,4 +208,25 @@ test('HTTP suspension, read-only archive and organizer rescheduling use validate
   assert.equal((await post('/reschedule', { ...schedule, organizerId: 'score' })).status, 403);
   assert.equal((await post('/reschedule', schedule)).status, 201);
   assert.equal(e.state().state.balls, 1); assert.equal(e.state().state.status, 'scheduled');
+});
+test('HTTP time-limit replay validates the account and version and exposes the archived attempt', async t => {
+  const account = await require('./sporting-account-fixture.cjs')(t);
+  const scorer = await account.verifiedScorekeeper();
+  const e = setup(scorer); e.send({ scorecardCommand: { kind: 'play', result: 'homeRun' } });
+  const app = await NestFactory.create({ module: class TimeLimitTestModule {}, controllers: [OfficialScoringController],
+    providers: [account.provider, { provide: OfficialScoringService, useValue: e.service }] }, { logger: false });
+  account.manage(app);
+  await app.listen(0, '127.0.0.1');
+  const base = (await app.getUrl()) + '/official-scoring/games/one';
+  const body = { tournamentId: 'tour', actorId: scorer.actorId, actorRole: 'scorekeeper', expectedOfficialVersion: e.state().state.officialVersion,
+    cause: 'time-limit', scoreHandling: 'reset', reason: 'Exceso de tiempo' };
+  const post = input => fetch(base + '/suspension', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input) });
+  assert.equal((await post({ ...body, actorId: 'other' })).status, 403);
+  assert.equal((await post({ ...body, expectedOfficialVersion: body.expectedOfficialVersion - 1 })).status, 409);
+  const response = await post(body);
+  assert.equal(response.status, 201);
+  const result = readOfficialObservation(await response.json());
+  assert.equal(result.suspension.cause, 'time-limit');
+  const archived = await fetch(`${base}/suspension-archive?tournamentId=tour&id=${encodeURIComponent(result.suspension.id)}`);
+  assert.equal(readOfficialInterruptionArchive(await archived.json()).observation.awayScore, 1);
 });

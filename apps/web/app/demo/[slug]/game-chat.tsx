@@ -29,8 +29,16 @@ export function gameChatCanWrite(chat: GameChatSnapshot, serverNow: number): boo
     chat.window === 'postgame' && chat.closesAt !== null && serverNow < Date.parse(chat.closesAt));
 }
 
-export default function GameChat({ gameId, example = false }: { gameId: string; example?: boolean }) {
+export default function GameChat({ gameId, example = false, mobileAction }: { gameId: string; example?: boolean; mobileAction?: { section: string; sequence: number } }) {
   const [open, setOpen] = useState(false);
+  const panel = useRef<globalThis.HTMLDetailsElement>(null);
+  useEffect(() => {
+    if (!mobileAction?.sequence) return;
+    setOpen(mobileAction.section === 'chat');
+  }, [mobileAction]);
+  useEffect(() => {
+    if (open && mobileAction?.section === 'chat') panel.current?.scrollIntoView({ block: 'start' });
+  }, [open, mobileAction]);
   const [data, setData] = useState<GameChatSnapshot | null>(null);
   const [text, setText] = useState(''), [busy, setBusy] = useState(false);
   const [loadError, setLoadError] = useState(''), [actionError, setActionError] = useState(''), [notice, setNotice] = useState('');
@@ -116,7 +124,7 @@ export default function GameChat({ gameId, example = false }: { gameId: string; 
   const canWrite = data && gameChatCanWrite(data, serverNow) && !loadError && !busy;
   const length = [...text].length;
   const submit = (event: FormEvent) => { event.preventDefault(); void perform({ kind: 'message', text }); };
-  return <details className="gameChat" id="chat-del-partido" open={open} onToggle={event => setOpen(event.currentTarget.open)}>
+  return <details ref={panel} className={`gameChat${mobileAction ? ' mobileScoringDetails' : ''}`} id="chat-del-partido" open={open} onToggle={event => setOpen(event.currentTarget.open)}>
     <summary><strong>Chat del partido</strong><span>Público · {open ? 'Ocultar' : 'Abrir'}</span></summary>
     {open ? <div className="gameChatContent">
       <p>Comentarios de la comunidad, separados de la anotación y de las apuestas. No publiques datos personales.</p>

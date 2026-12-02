@@ -196,13 +196,11 @@ export default function HomePage() {
                   </span>
                 </button>
               </div>
-              <button
+              {!session ? <button
                 type="button"
                 className="managerButtonOutline"
                 onClick={() => setChoosingManagerTeam(false)}
-              >
-                {session ? 'Volver a mi inicio' : 'Volver a los roles'}
-              </button>
+              >Volver a los roles</button> : null}
             </>
           ) : (
             <div

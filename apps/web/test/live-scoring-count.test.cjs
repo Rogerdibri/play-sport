@@ -42,10 +42,15 @@ test('the summary groups the live balls, strikes and outs with explicit labels f
       assert.equal((html.match(/class="privateBattingQueue"/g) ?? []).length, 1);
       assert.ok(html.indexOf('class="privateBases"') < html.indexOf('class="privateBattingQueue"'));
       assert.doesNotMatch(html, /Cada batazo se guarda al pulsarlo/);
-      if (mode === 'official' || mode === 'friendly')
-        assert.match(html, /Las jugadas con opciones se guardan al confirmar/);
+      assert.doesNotMatch(html, /Los robos, pickoffs|Error en foul que prolonga el turno|Las jugadas con opciones se guardan al confirmar/);
+      if (mode === 'official' || mode === 'public' || mode === 'observation') {
+        assert.match(html, /Abrir planilla oficial de Tigres del Valle/);
+        assert.match(html, /Abrir planilla oficial de Leones del Norte/);
+        assert.doesNotMatch(html, /class="scorecardPreview/);
+      }
       if (mode === 'observation' || mode === 'public') {
-        assert.doesNotMatch(summaryCard, /<button/);
+        assert.match(summaryCard, /class="privateLineScoreTeamButton"/);
+        assert.doesNotMatch(summaryCard, /<button[^>]*class="privateBaseButton/);
       } else {
         assert.match(summaryCard, /aria-label="Home"/);
         assert.match(summaryCard, /aria-controls="private-base-menu-1"/);

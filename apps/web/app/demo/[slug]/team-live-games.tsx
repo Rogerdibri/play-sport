@@ -91,7 +91,7 @@ export default function TeamLiveGames({ gameId }: { gameId?: string }) {
           <OfficialRunScoring key={gameKey(selected)} publicView
             apiBase={process.env.NEXT_PUBLIC_OFFICIAL_SCORING_API_BASE ?? '/api/official-scoring'}
             gameId={selected.gameId} tournamentId={selected.tournamentId} teamNames={officialGameNames(selected)}
-            onBack={back} backLabel="Volver a mi inicio" onState={state => {
+            onBack={back} onState={state => {
               if (state.status !== 'in_progress') setClosed(previous =>
                 previous.includes(gameKey(selected)) ? previous : [...previous, gameKey(selected)]);
             }} />}

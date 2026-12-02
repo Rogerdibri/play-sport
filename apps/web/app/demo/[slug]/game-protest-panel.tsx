@@ -1,17 +1,26 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { InstitutionName } from '../../institutional-logos';
 import type { GameProtest, PersonnelRole, OfficialGameStatus } from '@playsport/shared';
 import { useNavigationBusy, useNavigationDraft } from '../../navigation-hooks';
 import { isTextDraft } from '../../navigation-drafts';
 
-export default function GameProtestPanel({ apiBase, gameId, tournamentId, actorId, role, status, version, protest, names, disabled, onUpdated }: {
+export default function GameProtestPanel({ apiBase, gameId, tournamentId, actorId, role, status, version, protest, names, disabled, onUpdated, mobileAction }: {
   apiBase: string; gameId: string; tournamentId: string; actorId: string; role: PersonnelRole | 'public';
   status: OfficialGameStatus; version: number; protest?: GameProtest; names: Record<string, string>; disabled: boolean;
   onUpdated: (_value: unknown) => void; // eslint-disable-line no-unused-vars
+  mobileAction?: { section: string; sequence: number };
 }) {
   const [expanded, setExpanded] = useState(false);
+  const panel = useRef<globalThis.HTMLElement>(null);
+  useEffect(() => {
+    if (!mobileAction?.sequence) return;
+    setExpanded(mobileAction.section === 'protest');
+  }, [mobileAction]);
+  useEffect(() => {
+    if (expanded && mobileAction?.section === 'protest') panel.current?.scrollIntoView({ block: 'start' });
+  }, [expanded, mobileAction]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const scope = `${tournamentId}:${gameId}:protest:${role}`;
@@ -23,7 +32,7 @@ export default function GameProtestPanel({ apiBase, gameId, tournamentId, actorI
   const deciding = role === 'organizer' && status === 'protested' && protest && !resolution;
   const declaring = role === 'scorekeeper' && status === 'in_progress' && !protest;
   if (!protest && !declaring) return null;
-  return <section className="managerCard managerStepCard" aria-label="Protesta y mesa técnica">
+  return <section ref={panel} className={`managerCard managerStepCard${role === 'scorekeeper' && !protest && !expanded ? ' mobileScoringClosed' : ''}`} aria-label="Protesta y mesa técnica">
     {protest ? <>
       <h2>{resolution ? 'Resultado determinado por mesa técnica' : 'Bajo protesta · Pendiente de mesa técnica'}</h2>
       <p>Equipo reclamante: <strong><InstitutionName id={protest.teamId}>{names[protest.teamId] ?? protest.teamId}</InstitutionName></strong> · {protest.reason}</p>

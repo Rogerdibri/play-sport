@@ -1,6 +1,6 @@
 'use client';
 
-import type { Dispatch } from 'react';
+import { useEffect, useRef, useState, type Dispatch } from 'react';
 import { useNavigationDraft } from '../../navigation-hooks';
 import { isTextDraft } from '../../navigation-drafts';
 import { runTotals, type AccountedRun, type RunReview } from '@playsport/shared';
@@ -53,7 +53,7 @@ function ReviewForm({ run, disabled, onReview, draftKey }: {
 
 const labels = { earned: 'Limpia', unearned: 'Sucia', pending: 'Pendiente de revisión' };
 
-export default function RunAccountingPanel({ runs, name, disabled, onReview, readOnly = false, detailed = true, draftKey }: {
+export default function RunAccountingPanel({ runs, name, disabled, onReview, readOnly = false, detailed = true, draftKey, mobileAction }: {
   runs: AccountedRun[];
   name: (id: string) => string; // eslint-disable-line no-unused-vars
   disabled: boolean;
@@ -61,10 +61,20 @@ export default function RunAccountingPanel({ runs, name, disabled, onReview, rea
   readOnly?: boolean;
   detailed?: boolean;
   draftKey?: string;
+  mobileAction?: { section: string; sequence: number };
 }) {
+  const panel = useRef<globalThis.HTMLDetailsElement>(null);
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (!mobileAction?.sequence) return;
+    setOpen(mobileAction.section === 'runs');
+  }, [mobileAction]);
+  useEffect(() => {
+    if (open && mobileAction?.section === 'runs') panel.current?.scrollIntoView({ block: 'start' });
+  }, [open, mobileAction]);
   const totals = runTotals(runs, 'team');
   const pitchers = [...new Set(runs.map((run) => run.pitcherId))];
-  return <details className="managerCard privateRunAccounting">
+  return <details ref={panel} className={`managerCard privateRunAccounting${mobileAction ? ' mobileScoringDetails' : ''}`} open={open} onToggle={event => setOpen(event.currentTarget.open)}>
     <summary>{detailed ? <>Carreras limpias y sucias · CL {totals.earned} · CS {totals.unearned} · Pendientes {totals.pending}</> : 'Revisión de carreras'}</summary>
     <p>CL: limpias. CS: sucias. Las pendientes no se cuentan como limpias ni como sucias. La responsabilidad corresponde al lanzador que dejó al corredor, aunque anote durante un relevo.</p>
     {detailed && pitchers.length ? <div className="scorecardTableScroll"><table className="scorecardTable" aria-label="Carreras permitidas por lanzador">

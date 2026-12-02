@@ -61,10 +61,15 @@ web y móvil para mantener la misma validación de datos.
 ### Suspensión y reprogramación
 
 - `POST /games/:gameId/suspension`: `{tournamentId, actorId, actorRole,
-  expectedOfficialVersion, cause: "weather" | "force-majeure",
+	expectedOfficialVersion, cause: "weather" | "force-majeure" | "time-limit",
   scoreHandling: "keep" | "reset", reason}`. Organizador propietario o anotador
   asignado; solo pendientes/en curso, con equipos y ficha completos. Motivo
   obligatorio hasta 2000 caracteres. Archiva estado, lineup y anotación completos.
+	`time-limit` solo permite `reset` en juegos en curso antes de completar el quinto
+	inning: el intento se archiva y queda pendiente de reprogramar. Desde el sexto,
+	`official-updates` admite `{kind: "finish", finishReason: "time-limit"}` con
+	la revisión oficial y conserva el marcador actual. La decisión es manual; no
+	se determina un límite de tiempo automáticamente.
 - `POST /games/:gameId/reschedule`: `{tournamentId, organizerId,
   expectedOfficialVersion, date, time}`. Solo organizador; requiere `suspended`.
   Cambia la ficha a la nueva fecha/hora y deja `scheduled`, sin iniciar anotación.

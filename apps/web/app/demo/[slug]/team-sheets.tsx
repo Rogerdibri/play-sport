@@ -149,9 +149,10 @@ export function DemoRecipientNotice() {
   return <p>Los destinatarios consultan las entregas desde su propia cuenta. Para probar otro rol del demo, usa «Cambiar rol» en la barra superior.</p>;
 }
 
-export function TeamSheetPanel({ connection, names, positionLabels, roster = [], allowManagerRequests = false }: {
+export function TeamSheetPanel({ connection, names, positionLabels, roster = [], allowManagerRequests = false, selectedTeamId }: {
   connection: TeamSheetConnection; names: Record<string, string>; positionLabels: Record<string, string>;
   allowManagerRequests?: boolean;
+  selectedTeamId?: string;
   roster?: Array<{ identificationNumber: string; displayName: string; jerseyNumber?: string }>;
 }) {
   const { data } = connection;
@@ -159,6 +160,8 @@ export function TeamSheetPanel({ connection, names, positionLabels, roster = [],
   const [notes, setNotes] = useNavigationDraft<Record<string, string>>(`${connection.draftScope}:notes`, {}, isTextMapDraft);
   const [error, setError] = useState('');
   const ownSheet = data?.sheets.find((sheet) => sheet.teamId === data.ownTeamId);
+  const visibleSheets = data?.sheets.filter(sheet => !selectedTeamId || sheet.teamId === selectedTeamId);
+  const visibleRequests = data?.requests.filter(request => !selectedTeamId || request.teamId === selectedTeamId);
   const jerseyFor = (id: string) => {
     const change = [...(data?.requests ?? [])].reverse().find((request) =>
       request.status === 'approved' && request.action.kind === 'substitution' && request.action.incomingIdentificationNumber === id);
@@ -185,7 +188,7 @@ export function TeamSheetPanel({ connection, names, positionLabels, roster = [],
     {connection.notice ? <p role="status">{connection.notice}</p> : null}
     {data?.scoringBlockReason ? <p className="managerWarning" role="status">{data.scoringBlockReason}</p> : null}
     {!data ? <p>Consultando entregas del partido…</p> : null}
-    {data?.sheets.map((sheet) => <section key={sheet.teamId} className="managerInlineList" aria-label={`Entrega de ${names[sheet.teamId] ?? sheet.teamId}`}>
+    {visibleSheets?.map((sheet) => <section key={sheet.teamId} className="managerInlineList" aria-label={`Entrega de ${names[sheet.teamId] ?? sheet.teamId}`}>
       <h3><InstitutionName id={sheet.teamId}>{names[sheet.teamId] ?? sheet.teamId}</InstitutionName> · Entrega recibida · Versión {sheet.revision}</h3>
       <p>Disponible para: {sheet.recipients.map((recipient) => `${roleLabels[recipient.role]} (${recipient.userId})`).join(', ')}</p>
       {sheet.representative ? <p>Representante en el campo: {sheet.representative.displayName}</p> : null}
@@ -195,10 +198,10 @@ export function TeamSheetPanel({ connection, names, positionLabels, roster = [],
       <h4>Directivos presentes</h4>
       {sheet.presentOfficials.length ? <ul>{sheet.presentOfficials.map((official) => <li key={`${official.role}:${official.identificationNumber}`}>
         {officialRoleLabels[official.role]} · {official.displayName} · {official.identificationNumber}
-        {sheet.teamId === data.ownTeamId ? <button type="button" className="chipSubtle" disabled={connection.busy} onClick={() => run(() => submit({ kind: 'staff-departure', identificationNumber: official.identificationNumber, role: official.role }))}>Comunicar retiro</button> : null}
+        {sheet.teamId === data?.ownTeamId ? <button type="button" className="chipSubtle" disabled={connection.busy} onClick={() => run(() => submit({ kind: 'staff-departure', identificationNumber: official.identificationNumber, role: official.role }))}>Comunicar retiro</button> : null}
       </li>)}</ul> : <p>No se declararon directivos presentes.</p>}
     </section>)}
-    {data && !data.sheets.length ? <p>Aún no se ha recibido ninguna alineación.</p> : null}
+    {data && !visibleSheets?.length ? <p>{selectedTeamId ? 'Este equipo aún no tiene una alineación recibida.' : 'Aún no se ha recibido ninguna alineación.'}</p> : null}
     {ownSheet && (data?.canDecide || allowManagerRequests) ? <>
       <h3>Jugador inscrito que llegó tarde</h3>
       <label className="managerField"><span>Jugador que llegó tarde</span><select value={late} onChange={(e) => setLate(e.target.value)}><option value="">Selecciona un jugador ausente</option>{roster.filter((p) => !present.includes(p.identificationNumber)).map((p) => <option key={p.identificationNumber} value={p.identificationNumber}>{p.displayName} · {p.identificationNumber}{jerseyFor(p.identificationNumber) ? ` · Camiseta ${jerseyFor(p.identificationNumber)}` : ''}</option>)}</select></label>
@@ -206,19 +209,19 @@ export function TeamSheetPanel({ connection, names, positionLabels, roster = [],
       <OfficialEntryForm draftKey={`${connection.draftScope}:staff-form`} disabled={connection.busy} onAdd={(official) => submit({ kind: 'staff-arrival', official })} />
     </> : null}
     <h3>Movimientos comunicados</h3>
-    {data?.requests.map((request) => <section className="managerInlineList" key={request.id} aria-label={`Movimiento ${request.id}`}>
+    {visibleRequests?.map((request) => <section className="managerInlineList" key={request.id} aria-label={`Movimiento ${request.id}`}>
       <p><strong><InstitutionName id={request.teamId}>{names[request.teamId] ?? request.teamId}</InstitutionName> · {statusLabels[request.status]}</strong></p>
       <p>{personnelDescription(request.action, positionLabels)}</p>
       {request.decidedBy ? <p>Resuelto por {roleLabels[request.decidedBy.role]} ({request.decidedBy.id}){request.decisionNote ? ` · ${request.decisionNote}` : ''}</p> :
         request.decisionNote ? <p>{request.decisionNote}</p> : null}
-      {data.canDecide && request.status === 'pending' ? <>
+      {data?.canDecide && request.status === 'pending' ? <>
         <label className="managerField"><span>Motivo o nota para {request.id}</span><input value={notes[request.id] ?? ''} onChange={(e) => setNotes((current) => ({ ...current, [request.id]: e.target.value }))} /></label>
         <div className="managerButtonRow">
-          <button type="button" className="managerButtonSolid" disabled={connection.busy || Boolean(data.scoringBlockReason)} onClick={() => run(() => connection.decide(request, 'approve', notes[request.id] ?? ''))}>Confirmar movimiento</button>
-          <button type="button" className="managerButtonOutline" disabled={connection.busy || Boolean(data.scoringBlockReason)} onClick={() => run(() => connection.decide(request, 'reject', notes[request.id] ?? ''))}>Rechazar movimiento</button>
+          <button type="button" className="managerButtonSolid" disabled={connection.busy || Boolean(data?.scoringBlockReason)} onClick={() => run(() => connection.decide(request, 'approve', notes[request.id] ?? ''))}>Confirmar movimiento</button>
+          <button type="button" className="managerButtonOutline" disabled={connection.busy || Boolean(data?.scoringBlockReason)} onClick={() => run(() => connection.decide(request, 'reject', notes[request.id] ?? ''))}>Rechazar movimiento</button>
         </div>
       </> : null}
     </section>)}
-    {data && !data.requests.length ? <p>No hay movimientos comunicados.</p> : null}
+    {data && !visibleRequests?.length ? <p>{selectedTeamId ? 'No hay movimientos comunicados para este equipo.' : 'No hay movimientos comunicados.'}</p> : null}
   </article>;
 }

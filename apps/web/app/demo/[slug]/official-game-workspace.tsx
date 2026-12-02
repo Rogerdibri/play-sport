@@ -4,8 +4,7 @@ import { useRef, useState } from 'react';
 import Link from 'next/link';
 import { isOfficialGameDetails, isProfileLocation, venezuelaStates, type OfficialGameSummary, type ProfileLocation } from '@playsport/shared';
 import { useNavigationBusy, useNavigationDraft } from '../../navigation-hooks';
-import { TeamSheetPanel, useTeamSheets } from './team-sheets';
-import { fieldPositionLabels } from './private-scorecard';
+import { useTeamSheets } from './team-sheets';
 import OfficialRunScoring from './official-run-scoring';
 import ScorekeeperSubstitutionsPanel from './scorekeeper-substitutions';
 import OrganizerRestartGame from './organizer-restart-game';
@@ -33,9 +32,6 @@ export default function OfficialGameWorkspace({ view, game, onBack, actorId }: {
       <OfficialRunScoring apiBase={apiBase} actorId={userId} actorRole={view} connection={connection}
         onState={setLiveState}
         gameId={game.gameId} tournamentId={game.tournamentId} teamNames={names} onBack={onBack} backLabel="Volver a mis partidos" />
-      <details className="managerStepCard"><summary>Entregas de lineup y registro de movimientos</summary>
-        <TeamSheetPanel connection={connection} names={names} positionLabels={fieldPositionLabels} />
-      </details>
     </>}
   </section>;
 }

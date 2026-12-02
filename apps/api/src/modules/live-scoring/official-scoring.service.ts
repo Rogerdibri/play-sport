@@ -2064,11 +2064,13 @@ export class OfficialScoringService {
     if (!game.teams || !game.details) throw new ConflictException('Completa equipos y ficha de sede antes de suspender el partido.');
     this.assertProtestVersion(game, input.expectedOfficialVersion);
     const reason = this.requireText(input.reason, 'motivo de suspensión');
-    if (!['weather', 'force-majeure'].includes(String(input.cause)) || !['keep', 'reset'].includes(String(input.scoreHandling)) || reason.length > 2000) {
+    if (!['weather', 'force-majeure', 'time-limit'].includes(String(input.cause)) || !['keep', 'reset'].includes(String(input.scoreHandling)) || reason.length > 2000) {
       throw new BadRequestException('Indica clima o fuerza mayor, motivo y si se conserva o reinicia el juego completo.');
     }
+    if (input.cause === 'time-limit' && (game.officialState.status !== 'in_progress' || input.scoreHandling !== 'reset' || game.officialState.inning > 5))
+      throw new ConflictException('Por exceso de tiempo solo se repite el juego antes de cerrar el quinto inning.');
     const suspension: GameSuspension = { id: `${game.gameId}:suspension:${game.suspensionArchives.length + 1}`,
-      cause: input.cause === 'weather' ? 'weather' : 'force-majeure', scoreHandling: input.scoreHandling === 'keep' ? 'keep' : 'reset',
+      cause: input.cause === 'weather' ? 'weather' : input.cause === 'time-limit' ? 'time-limit' : 'force-majeure', scoreHandling: input.scoreHandling === 'keep' ? 'keep' : 'reset',
       reason, recordedAt: this.nowIso(), recordedBy: input.actorId, role: input.actorRole === 'organizer' ? 'organizer' : 'scorekeeper',
       wasStarted: game.officialState.status === 'in_progress' || game.playByPlay.scorecardLog.length > 0 ||
         game.playByPlay.events.length > 0 || game.playByPlay.plateAppearances.length > 0 ||
@@ -2088,7 +2090,7 @@ export class OfficialScoringService {
     }
     game.scoringHistory = [];
     game.scoringActors.clear();
-    game.officialState = { ...game.officialState, status: 'suspended', suspension, lastPlay: 'Juego suspendido. Nueva fecha pendiente.',
+    game.officialState = { ...game.officialState, status: 'suspended', suspension, lastPlay: input.cause === 'time-limit' ? 'Juego por repetir por exceso de tiempo. Nueva fecha pendiente.' : 'Juego suspendido. Nueva fecha pendiente.',
       updatedBy: { id: input.actorId, role: suspension.role } };
     this.publishPersonnel(game, tournament); this.publishScoringAvailability();
     return this.getOfficialState(game.gameId, game.tournamentId);
@@ -2987,6 +2989,8 @@ export class OfficialScoringService {
     let preview: PrivateState | undefined;
     if (scorecardCommand) {
       const current = this.serializeScorecard(game, tournament);
+      if (scorecardCommand.kind === 'finish' && scorecardCommand.finishReason === 'time-limit' && game.officialState.status !== 'in_progress')
+        throw new ConflictException('Solo se puede terminar por exceso de tiempo un partido en curso.');
       if (!current.lineups.home.length || !current.lineups.away.length) {
         throw new BadRequestException('Ambos managers deben entregar su lineup antes de anotar el partido.');
       }
@@ -3027,7 +3031,7 @@ export class OfficialScoringService {
     let patch: OfficialScoringPatch = {
       ...(command.patch ?? {}),
       ...(command.clockAction === 'start' || command.clockAction === 'resume' ? { status: 'in_progress' as const } : {}),
-      ...(scorecardCommand?.kind === 'finish' ? { status: 'final' as const, lastPlay: 'Partido finalizado oficialmente' } : {}),
+      ...(scorecardCommand?.kind === 'finish' ? { status: 'final' as const, lastPlay: scorecardCommand.finishReason === 'time-limit' ? 'Partido finalizado por exceso de tiempo' : 'Partido finalizado oficialmente' } : {}),
       ...(command.undoLast ? { lastPlay: 'Última anotación oficial deshecha' } : {})
     };
     let plateAppearanceResult: {

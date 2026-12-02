@@ -1,6 +1,6 @@
 import { type ComponentRef, Fragment, useEffect, useRef, useState } from 'react';
 import { useScreenBack } from '../../navigation-hooks';
-import { battedBallLabels, battedBallTypeForLog, battedOutResults, defensivePlayContext, currentBatter, fieldersChoiceBaseLabels, fieldersChoiceDestinationOptions, fieldersChoiceOptions, fieldersChoiceThirdOut, fieldersChoiceTwoOutOptions, fieldersChoiceTwoOutStepOptions, minimumDestinations, playerName, playLabels, scorecardPlayGroups, scoringRuleLabels, scoringPlayRestriction, reachedOnErrorResults, strikeoutLabels,
+import { battedBallLabels, battedBallTypeForLog, battedOutResults, defensivePlayContext, currentBatter, fieldersChoiceBaseLabels, fieldersChoiceDestinationOptions, fieldersChoiceOptions, fieldersChoiceThirdOut, fieldersChoiceTwoOutOptions, fieldersChoiceTwoOutStepOptions, minimumDestinations, playerName, playLabels, scorecardPlayGroups, scoringPlayRestriction, reachedOnErrorResults, strikeoutLabels,
   scoringSacrificeRestriction, scoringInfieldFlyRestriction, batterRuleOutLabels, batterRuleOutHelp, batterRuleOutRestriction, batterRuleOutIssue,
   defensivePositions, defensivePlayerAt, type CaughtBallFielder,
   type BatterRuleOut, type BatterRuleOutReason, type BattedBallType, type DefensiveError, type Destination, type FieldersChoiceOutStepOption, type PlayResult, type PrivateCommand, type PrivateState, type StrikeoutType } from './private-scorecard';
@@ -431,32 +431,12 @@ export default function PredeterminedPlays({ state, disabled, undoDisabled, bloc
         ...(cause ? { thirdStrikeCause: cause } : {}), ...(strikeoutType ? { strikeoutType } : {}) })}>Confirmar jugada</button>
   </fieldset><button type="button" className="managerButtonOutline" disabled={busy} onClick={back}>Cancelar jugada</button></> : null;
   return <fieldset className="predeterminedPlays" ref={panel} data-scoring-stage={phase}>
-    <legend>Jugadas predeterminadas</legend>
-    <p>IN PLAY y OUT abren opciones, sin registrar jugadas.</p>
-    <p><a href="/demo/scoring-practice" target="_blank" rel="noopener noreferrer">Practicar en una planilla aparte</a></p>
     {blockingReason ? <p className="managerWarning" role="status">{blockingReason}</p> : null}
     {error ? <p className="managerWarning" role="alert">{error}</p> : null}
-    <details className="privateBaseMenu">
-      <summary>Reglamento: {scoringRuleLabels[state.seed.scoringRules ?? 'baseball']}</summary>
-      <p>Selecciona la modalidad antes de la primera anotación. En lento no se concede base por golpeado, no hay toque legal ni tercer strike caído; el foul con dos strikes es out.</p>
-      <label className="managerField"><span>Modalidad del partido</span>
-        <select value={state.seed.scoringRules ?? 'baseball'}
-          disabled={blocked || state.log.some(entry => entry.pitch || entry.result || entry.runnerId || entry.errors)}
-          onChange={event => {
-            const rules = event.currentTarget.value;
-            if (rules === 'baseball' || rules === 'softball-fastpitch' || rules === 'softball-modified' || rules === 'softball-slowpitch')
-              void run({ kind: 'rules', rules });
-          }}>
-          {Object.entries(scoringRuleLabels).filter(([rules]) => !state.seed.sport ||
-            (state.seed.sport === 'baseball') === (rules === 'baseball')).map(([rules, label]) => <option key={rules} value={rules}>{label}</option>)}
-        </select>
-      </label>
-    </details>
     {phase !== 'pitch' ? <button type="button" className="managerButtonOutline" disabled={busy}
       onClick={back}>{phase === 'out' ? 'Volver a IN PLAY' : 'Volver a lanzamientos'}</button> : null}
     <div className="predeterminedPlayGroups">
       <section className="predeterminedPlayGroup" aria-label="Lanzamientos" data-scoring-phase="pitch" data-active={true}>
-        <h3 tabIndex={-1}>Lanzamientos</h3>
         <div className="predeterminedPlayButtons predeterminedPitchButtons">
           {(['strike', 'foul', 'ball'] as const).map((value, index) => <button key={value} type="button" className="managerButtonSolid"
             disabled={blocked || draftOpen}
@@ -591,6 +571,5 @@ export default function PredeterminedPlays({ state, disabled, undoDisabled, bloc
     </fieldset> : null}
     {outType ? <button type="button" className="managerButtonOutline" disabled={busy} onClick={back}>Cancelar out por batazo</button> : null}
     <button type="button" className="managerButtonOutline privateUndoButton" disabled={undoDisabled || busy || draftOpen} onClick={onUndo}>Deshacer última anotación</button>
-    <p>Los robos, pickoffs, lanzamientos descontrolados, balks y avances siguen disponibles al tocar las bases.</p>
   </fieldset>;
 }

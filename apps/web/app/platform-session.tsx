@@ -193,7 +193,8 @@ export default function PlatformSession({ children }: { children: ReactNode }) {
         <button className="managerButtonOutline" type="button" onClick={goBack}
           disabled={!ready || !accountReady || (!canGoBack && !hasHomeBack) || navigationBusy || Boolean(navigationError)}>Volver atrás</button>
       </div>}
-      <Link href="/" className="platformBrand">PlaySport {accountPage ? <small>Cuenta</small> : null}</Link>
+      <Link href="/" className="platformBrand"><span className="platformBrandName">PlaySport</span><span className="mobileScoringTitle">Pizarra en vivo</span> {accountPage ? <small>Cuenta</small> : null}</Link>
+      {pathname === '/demo/live-scoring' ? <div id="mobile-scoring-menu" /> : null}
       {pathname !== '/demo/live-scoring' ? <PlatformMenu /> : null}
       <SponsorStrip />
     </header>

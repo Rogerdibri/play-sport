@@ -2210,6 +2210,59 @@ details.sportsSheetRole { margin-top: 0.9rem; }
 	text-align: left;
 }
 
+.privateLineScoreTeamButton {
+	appearance: none;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	justify-items: start;
+	align-content: center;
+	gap: 0.15rem;
+	width: 100%;
+	min-height: 48px;
+	box-sizing: border-box;
+	border: 0;
+	padding: 0.25rem 0.35rem;
+	background: transparent;
+	color: inherit;
+	font: inherit;
+	font-weight: 800;
+	text-align: left;
+	text-decoration: underline;
+	text-decoration-color: var(--sport-accent);
+	text-underline-offset: 0.15em;
+	cursor: pointer;
+}
+
+.privateLineScore th:has(.privateLineScoreTeamButton) { padding: 0; }
+.privateLineScoreTeamButton .institutionName { display: flex; align-items: center; gap: 0.35rem; }
+.privateLineScoreTeamButton small { display: block; font-size: 0.65rem; font-weight: 400; }
+
+.privateLineScoreTeamButton:focus-visible {
+	outline: 2px solid var(--sport-focus);
+	outline-offset: 2px;
+}
+
+.officialTeamScorecardPage {
+	grid-column: 1 / -1;
+	min-width: 0;
+}
+
+.teamScorecardHeader {
+	grid-column: 1 / -1;
+	display: block;
+}
+
+.teamScorecardHeader h1 {
+	margin: 0;
+	font-size: 1.2rem;
+	line-height: 1.2;
+	overflow-wrap: anywhere;
+}
+
+.scorecardReturnButton {
+	margin: 0 12px 12px;
+}
+
 .privateLineScore th span,
 .privateLineScore th small {
 	display: block;
@@ -2379,6 +2432,8 @@ details.sportsSheetRole { margin-top: 0.9rem; }
 }
 
 .mobileBottomNavigation { display: none; }
+#mobile-scoring-menu { display: none; }
+.mobileScoringTitle { display: none; }
 
 .accountHubHero {
 	padding: clamp(20px, 4vw, 36px);
@@ -2441,6 +2496,94 @@ details.sportsSheetRole { margin-top: 0.9rem; }
 		box-shadow: 0 4px 14px rgba(16,33,45,.10);
 	}
 	.platformNav.liveScoringNavigation { position: relative; }
+	.platformNav:has(.mobileScoringMenu) { position: fixed; width: 100%; margin: 0; box-sizing: border-box; padding-bottom: 6px; }
+	.platformNav:has(.mobileScoringMenu) .platformBrandName { display: none; }
+	.platformNav:has(.mobileScoringMenu) .mobileScoringTitle { display: inline; }
+	.platformNav:has(.mobileScoringMenu) #mobile-scoring-menu { display: block; grid-column: 3; grid-row: 1; position: relative; }
+	.platformNav .mobileScoringMenuPanel { max-height: min(75dvh, 600px); overflow-y: auto; }
+	.platformNav .mobileScoringMenuPanel > button { justify-content: flex-start; min-height: 44px; border: 0; border-radius: 6px; box-shadow: none; white-space: normal; text-align: left; }
+	.platformNav .mobileScoringMenuPanel > .mobileScoringDanger { color: #b42318; }
+	body:has(.mobileScoringMenu) .officialScorecard .liveScoringHeader,
+	body:has(.mobileScoringMenu) .officialScorecard .mobileScoringPendingResult,
+	body:has(.mobileScoringMenu) .officialScorecard .mobileScoringClosed,
+	body:has(.mobileScoringMenu) .officialScorecard .mobileScoringDetails:not([open]),
+	body:has(.mobileScoringMenu) .officialScorecard .mobileScoringDuplicateControls { display: none; }
+	body:has(.mobileScoringMenu) .officialScorecard :is(.mobileScoringDetails, .timeLimitPanel, [aria-label="Protesta y mesa técnica"], h2) { scroll-margin-top: 72px; }
+	body:has(.mobileScoringMenu) .privateSummaryHeader { grid-template-columns: minmax(0, 1fr) 3rem; gap: 0.35rem; }
+	body:has(.mobileScoringMenu) .privateSummaryHeading { grid-column: 1 / -1; }
+	body:has(.mobileScoringMenu) .privateSummaryHeading :is(.privateLiveScoringTitle, .privateLineScoreStatus > strong:first-child) { display: none; }
+	body:has(.mobileScoringMenu) .privateSummaryHeading:not(:has(.privateLineScoreStatus > button)) { display: none; }
+	body:has(.mobileScoringMenu) .privateScoreboardCounters { display: grid; grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr); gap: 0.35rem; min-width: 0; }
+	body:has(.mobileScoringMenu) .privateScoreboardCounters .gameClock { grid-column: 1; grid-row: 1; width: 100%; min-width: 0; padding: 0.3rem 0.2rem; }
+	body:has(.mobileScoringMenu) .privateScoreboardCounters .privateGameCount { grid-column: 2; grid-row: 1; width: 100%; min-width: 0; box-sizing: border-box; }
+	body:has(.mobileScoringMenu) .privateScoreboardCounters .gameClockValue { font-size: 1rem; }
+	body:has(.mobileScoringMenu) .privateScoreboardCounters .gameClockLabel { font-size: 0.52rem; white-space: nowrap; }
+	body:has(.mobileScoringMenu) .privateScoreboardCounters .gameClockButton { font-size: 0.55rem; white-space: nowrap; }
+	body:has(.mobileScoringMenu) .privateScoreboardCounters .privateGameCount dt { font-size: 0.55rem; letter-spacing: 0; }
+	body:has(.mobileScoringMenu) .privateScoreboardCounters .privateGameCount dd { font-size: 1.2rem; }
+	body:has(.mobileScoringMenu) .liveScoringPage {
+	min-height: calc(100dvh - 140px - env(safe-area-inset-bottom, 0px));
+	align-content: stretch;
+	padding-top: 0.35rem;
+	padding-bottom: 0.4rem;
+}
+	body:has(.mobileScoringMenu) .officialScorecard {
+	height: 100%;
+	min-height: 0;
+	grid-template-rows: minmax(230px, 0.9fr) minmax(280px, 1.1fr);
+	gap: 0.5rem;
+}
+	body:has(.mobileScoringMenu) .officialScorecard > .managerCard { padding: 0.55rem; border-radius: 8px; box-shadow: none; }
+	body:has(.mobileScoringMenu) .officialScorecard > .managerCard { display: flex; flex-direction: column; justify-content: space-evenly; }
+	body:has(.mobileScoringMenu) .privateSummaryHeader { margin-bottom: 0; }
+	body:has(.mobileScoringMenu) .privateScoreboardCounters .gameClock { gap: 0.05rem; padding: 0.15rem; }
+	body:has(.mobileScoringMenu) .privateScoreboardCounters .gameClockLabel { display: none; }
+	body:has(.mobileScoringMenu) .privateScoreboardCounters .gameClockValue { font-size: 0.9rem; }
+	body:has(.mobileScoringMenu) .privateScoreboardCounters .gameClockButton { min-height: 24px; padding: 0.08rem 0.16rem; }
+	body:has(.mobileScoringMenu) .privateScoreboardCounters .privateGameCount { padding: 0.15rem 0; }
+	body:has(.mobileScoringMenu) .privateScoreboardCounters .privateGameCount dd { font-size: 1rem; }
+	body:has(.mobileScoringMenu) .privateLineScore { font-size: 0.66rem; }
+	body:has(.mobileScoringMenu) .privateLineScore th,
+	body:has(.mobileScoringMenu) .privateLineScore td { padding: 0.12rem 0.18rem; }
+	body:has(.mobileScoringMenu) .privateLineScore th[scope="row"] { min-width: 6rem; }
+	body:has(.mobileScoringMenu) .privateLineScoreTeamButton { min-height: 36px; gap: 0.05rem; padding: 0.1rem 0.18rem; font-size: 0.65rem; }
+	body:has(.mobileScoringMenu) .privateLineScoreTeamButton small { font-size: 0.58rem; }
+	body:has(.mobileScoringMenu) .privateLineScoreTeamButton .institutionLogo { width: 24px; height: 24px; }
+	body:has(.mobileScoringMenu) .privateSummaryHeader .privateBaseDiamond { width: 3rem; }
+	body:has(.mobileScoringMenu) .privateBases { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.3rem; }
+	body:has(.mobileScoringMenu) .privateBases > li { min-width: 0; gap: 0.15rem; padding: 0.2rem 0.08rem; border-radius: 6px; }
+	body:has(.mobileScoringMenu) .privateBases > li[data-occupied="true"] { padding: 0.15rem 0.05rem 0; }
+	body:has(.mobileScoringMenu) .privateBaseButton { justify-items: center; gap: 0.12rem; min-height: 48px; padding: 0.1rem 0; text-align: center; font-size: 0.72rem; }
+	body:has(.mobileScoringMenu) .privateBases > .privateHomeBaseCell { position: relative; align-content: stretch; grid-template-columns: minmax(0, 1fr); padding: 0; }
+	body:has(.mobileScoringMenu) .privateHomeBaseButton { position: absolute; inset: -1px; display: grid; place-items: center; width: auto; height: auto; box-sizing: border-box; border: 0; border-radius: inherit; padding: 0; background: transparent; color: inherit; text-align: center; cursor: pointer; }
+	body:has(.mobileScoringMenu) .privateHomeBaseButton:focus-visible { z-index: 1; outline: 2px solid var(--sport-focus); outline-offset: 2px; }
+	body:has(.mobileScoringMenu) .privateHomeBaseCellActive .privateHomeBaseButton { position: relative; inset: auto; min-height: 44px; }
+	body:has(.mobileScoringMenu) .privateBaseHeading { justify-content: center; font-size: 0.62rem; }
+	body:has(.mobileScoringMenu) .privateBaseRunnerName { max-width: 100%; font-size: 0.62rem; }
+	body:has(.mobileScoringMenu) .privateBases .privateBaseSize { display: none; }
+	body:has(.mobileScoringMenu) .privateBases > li > .privateBaseMenu { grid-column: 1 / -1; min-width: 0; }
+	body:has(.mobileScoringMenu) .officialScorecard > .managerCard .privateSheetHeader { margin-bottom: 0.2rem; }
+	body:has(.mobileScoringMenu) .officialScorecard > .managerCard .privateSheetHeader h2 { font-size: 0.82rem; line-height: 1.1; }
+	body:has(.mobileScoringMenu) .officialScorecard > .managerCard .predeterminedPlays { margin: 0.35rem 0; padding: 0.55rem; border-radius: 8px; }
+	body:has(.mobileScoringMenu) .officialScorecard > .managerCard .predeterminedPlayGroups { gap: 0.35rem; margin-bottom: 0.35rem; }
+	body:has(.mobileScoringMenu) .officialScorecard > .managerCard .predeterminedPitchButtons { gap: 0.35rem; }
+	body:has(.mobileScoringMenu) .officialScorecard > .managerCard .predeterminedPlays > button { min-height: 44px; padding: 0.45rem; }
+	body:has(.mobileScoringMenu) .officialScorecard > .managerCard .privateBattingQueue { gap: 0.3rem; margin-top: 0.35rem; }
+	body:has(.mobileScoringMenu) .officialScorecard > .managerCard .privateBattingQueue li { gap: 0.12rem; padding: 0.28rem; font-size: 0.68rem; line-height: 1.15; }
+	body:has(.mobileScoringMenu) .officialScorecard > .managerCard .privateBattingQueue :is(strong, small) { font-size: 0.6rem; }
+	body:has(.mobileScoringMenu) .privateBattingQueueCurrent { padding: 0 !important; }
+	body:has(.mobileScoringMenu) .privateBattingQueuePress,
+	body:has(.mobileScoringMenu) .privateBattingQueueStatic { display: grid; gap: 0.12rem; width: 100%; min-width: 0; height: 100%; box-sizing: border-box; }
+	body:has(.mobileScoringMenu) .privateBattingQueuePress { border: 0; padding: 0.28rem; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; touch-action: manipulation; }
+	body:has(.mobileScoringMenu) .privateBattingQueuePress:focus-visible { outline: 2px solid var(--sport-focus); outline-offset: -2px; }
+	body:has(.mobileScoringMenu) .privateBatterHistory { position: fixed; z-index: 80; inset-inline: 12px; bottom: calc(82px + env(safe-area-inset-bottom, 0px)); max-height: min(38dvh, 320px); overflow-y: auto; padding: 12px; border: 1px solid var(--sport-border); border-radius: 8px; background: #fff; color: var(--sport-ink); box-shadow: 0 8px 26px rgba(16, 33, 45, 0.2); pointer-events: none; }
+	body:has(.mobileScoringMenu) .privateBatterHistory > strong { display: block; margin-bottom: 8px; }
+	body:has(.mobileScoringMenu) .privateBatterHistory ol { display: grid; gap: 6px; margin: 0; padding-left: 20px; }
+	body:has(.mobileScoringMenu) .privateBatterHistory li { padding-left: 2px; }
+	body:has(.mobileScoringMenu) .privateBatterHistory p { margin: 6px 0 0; }
+	body:has(.mobileScoringMenu) .privateBatterHistory .privateTournamentAverage { padding-top: 8px; border-top: 1px solid var(--sport-border); font-weight: 800; }
+	body:has(.mobileScoringMenu) .officialScorecard [aria-label="Protesta y mesa técnica"] form fieldset > label:last-of-type { display: block; margin: 0.75rem 0; }
+	body:has(.mobileScoringMenu) .officialScorecard [aria-label="Protesta y mesa técnica"] form fieldset > button { display: block; }
 	.platformNav .platformBack { flex-basis: auto; }
 	.platformNav .platformBack button { width:48px; height:48px; min-height:48px; padding:0; font-size:0; }
 	.platformNav .platformBack button::before { content:'‹'; font-size:30px; line-height:1; }
@@ -2455,6 +2598,8 @@ details.sportsSheetRole { margin-top: 0.9rem; }
 		inset: auto 0 0;
 		display: grid;
 		grid-template-columns: repeat(4, minmax(0, 1fr));
+		width: 100%;
+		box-sizing: border-box;
 		padding: 6px max(4px, env(safe-area-inset-right, 0px)) calc(6px + env(safe-area-inset-bottom, 0px)) max(4px, env(safe-area-inset-left, 0px));
 		border-top: 1px solid #343438;
 		background: var(--sport-ink);
@@ -2476,10 +2621,15 @@ details.sportsSheetRole { margin-top: 0.9rem; }
 		background: transparent;
 		color: inherit;
 		font: inherit;
-		font-size: clamp(9px, 2.45vw, 12px);
+		font-size: clamp(9px, 2.25vw, 11px);
 		font-weight: 600;
 		text-decoration: none;
 		cursor: pointer;
+	}
+	.mobileBottomNavigation > :is(a, button) span {
+		max-width: 100%;
+		white-space: nowrap;
+		text-align: center;
 	}
 	.mobileBottomNavigation > [aria-current="page"] { color: #fff; box-shadow: inset 0 3px var(--sport-accent); }
 	.mobileBottomNavigation > :focus-visible { outline: 2px solid #fff; outline-offset: -3px; }

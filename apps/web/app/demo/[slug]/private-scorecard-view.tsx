@@ -1,8 +1,10 @@
 'use client';
 
-import { type ComponentRef, type ReactNode, Fragment, useEffect, useMemo, useRef, useState } from 'react';
+import { type ComponentRef, type ReactNode, Fragment, useEffect, useId, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
-import { AccountScorecardClient, availableLineupPositions, availablePersonnelPositions, battingOrderRule, defensivePlayContext, hasAccountFeature, linkScorecardParticipant } from '@playsport/shared';
+import { createPortal } from 'react-dom';
+import { AccountScorecardClient, aggregateStatistics, availableLineupPositions, availablePersonnelPositions, battingOrderRule, defensivePlayContext,
+  hasAccountFeature, linkScorecardParticipant, readScorekeeperStatistics, statisticsGroupKey } from '@playsport/shared';
 import ParticipantIdentityLinks from './participant-identity-links';
 import { usePlatformSession } from '../../platform-session';
 import { useNavigationBusy, useNavigationDraft, useScreenBack } from '../../navigation-hooks';
@@ -24,7 +26,7 @@ import { DefensiveErrorConfirmation } from './defensive-error-fields';
 import RunAccountingPanel, { ErrorOutsField } from './run-accounting-panel';
 import { personnelDescription, readTeamSheets, TeamSheetPanel, useTeamSheets } from './team-sheets';
 import {
-  applyPrivateCommand, assertScoringSubmission, createPrivateState, currentBatter, playerName,   privateFinishSuggestion, privateInningEntries, privateInningRuns, privateStats,
+  applyPrivateCommand, assertScoringSubmission, createPrivateState, currentBatter, playerName, privateFinishSuggestion, privateInningEntries, privateInningRuns, privateInningSummary, privateStats,
   isSoftballScorecard, minimumDestinations, privateFieldingStats, reachedOnErrorResults, readPrivateSave, replayPrivate, runnerLabels, runnerRuleOutHelp, runnerRuleOutIssue, runnerRuleOutLabels, runnerRuleOutOptions, scorecardRegulationInnings, setLastPrivateErrorOuts, softballTieBreakerNotice, undoPrivateCommand,
   type Destination, type PrivateCommand, type PrivatePlayer, type PrivateSeed,
   type PrivateState, type RunnerRuleOut, type Side
@@ -32,6 +34,7 @@ import {
 
 export type OfficialScorecardControls = {
   actorRole?: 'organizer' | 'scorekeeper' | 'manager';
+  officialVersion?: number;
   onClock?: (_action: GameClockAction) => Promise<void>; // eslint-disable-line no-unused-vars
   clockOffsetMs?: number;
   session: Session;
@@ -42,6 +45,7 @@ export type OfficialScorecardControls = {
   connection: ReturnType<typeof useTeamSheets>;
   onCommand: (_command: PrivateCommand) => Promise<void>; // eslint-disable-line no-unused-vars
   onPersonnelRequest?: (_side: Side, _action: PersonnelAction) => Promise<void>; // eslint-disable-line no-unused-vars
+  onOfficialPersonnelChange?: (_side: Side, _action: PersonnelAction) => Promise<void>; // eslint-disable-line no-unused-vars
   onFriendlyArrival?: (_side: Side, _outId: string, _name: string) => Promise<void>; // eslint-disable-line no-unused-vars
   onUndo: () => Promise<void>;
   onDuration: (_innings: 7 | 9) => Promise<void>; // eslint-disable-line no-unused-vars
@@ -61,8 +65,11 @@ type Props = {
   initialLineup: PrivatePlayer[];
   positionLabels: Record<string, string>;
   onBack: () => void;
+  onTeamSelected?: (_side: Side) => void; // eslint-disable-line no-unused-vars
   headerTools?: ReactNode;
   matchChat?: ReactNode;
+  mobileAction?: { section: string; sequence: number };
+  arrivalsPanel?: ReactNode;
 } & ({
   observation: PrivateState;
   example?: never;
@@ -133,7 +140,14 @@ function ScorecardView(props: Props & { accountId?: string }) {
   const activeRole = props.official?.actorRole ?? platformSession?.role;
   const detailedStatistics = Boolean(props.example || (activeRole === 'scorekeeper' ?
     hasAccountFeature(account, 'scorekeeper-box-score') : activeRole !== 'manager' || hasAccountFeature(account, 'team-statistics')));
+  const tournamentAverageAllowed = Boolean(props.official?.actorRole === 'scorekeeper' &&
+    hasAccountFeature(account, 'scorekeeper-tournament-analysis'));
+  const [heldBatterId, setHeldBatterId] = useState<string | null>(null);
+  const [tournamentAverage, setTournamentAverage] = useState<{ playerId: string; loading: boolean; value: number | null; error?: string } | null>(null);
+  const battingHistoryId = useId();
   const [finishReview, setFinishReview] = useState(false);
+  const [finishReason, setFinishReason] = useState<'time-limit' | undefined>();
+  const timeLimitReviewVersion = useRef<number | undefined>();
   const [showReport, setShowReport] = useState(true);
   const draftScope = props.observation || props.official?.readOnly ? null : `${props.tournamentId}:${props.gameId}:${props.ownSide}:scorecard`;
   const initial = useRef(props);
@@ -156,6 +170,17 @@ function ScorecardView(props: Props & { accountId?: string }) {
   const [dismissedFinish, setDismissedFinish] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [lineupOpen, setLineupOpen] = useState(false);
+  const previousLineupOpen = useRef(false);
+  const [scorecardSide, setScorecardSide] = useState<Side | null>(null);
+  useEffect(() => {
+    if (!props.mobileAction?.sequence) return;
+    setScorecardSide(null);
+    if (props.mobileAction.section === 'lineup') setLineupOpen(true);
+    else {
+      setLineupOpen(false);
+      if (props.mobileAction.section === 'scoring') globalThis.requestAnimationFrame(() => heading.current?.scrollIntoView({ block: 'start' }));
+    }
+  }, [props.mobileAction]);
   const [playerSelection, setPlayerSelection] = useState<PlayerSelection | null>(null);
   const [playerChanging, setPlayerChanging] = useState(false);
   const playerSending = useRef(false);
@@ -175,6 +200,7 @@ function ScorecardView(props: Props & { accountId?: string }) {
     if (activeBase !== null) { setActiveBase(null); setBaseDetail(null); }
     else setLineupOpen(false);
   }, lineupOpen || activeBase !== null, 3);
+  useScreenBack(() => setScorecardSide(null), scorecardSide !== null, 5);
   const [runnerRule, setRunnerRule] = useState<'BENCH' | 'ROSTER' | null>(null);
   const [ruleBusy, setRuleBusy] = useState(false);
   const [syncAttempt, setSyncAttempt] = useState(0);
@@ -206,6 +232,13 @@ function ScorecardView(props: Props & { accountId?: string }) {
     ), [deliveredSheet, props.friendly, props.example, ownPlayers, outgoing]);
   const readOnly = Boolean(props.observation) || (props.official?.readOnly ?? false);
   const writeBlocked = readOnly || Boolean(props.official?.busy) || persisting;
+  useEffect(() => {
+    if (props.mobileAction?.section !== 'time-limit-review' || !props.mobileAction.sequence) return;
+    if (writeBlocked || pendingRoute || pendingError || ruleBusy || delivery.busy) {
+      setError('Termina o cancela la operación pendiente antes de revisar el cierre.'); return;
+    }
+    setError(''); timeLimitReviewVersion.current = props.official?.officialVersion; setFinishReason('time-limit'); setFinishReview(true);
+  }, [props.mobileAction]);
   const privatePlayer = (player: TeamSheetPlayer): PrivatePlayer => ({
     id: player.identificationNumber, name: player.displayName, order: player.battingOrder,
     position: player.fieldPosition, jersey: player.jerseyNumber ?? ''
@@ -231,7 +264,8 @@ function ScorecardView(props: Props & { accountId?: string }) {
 
   useEffect(() => {
     if (lineupOpen) lineupHeading.current?.focus();
-    else heading.current?.focus();
+    else if (previousLineupOpen.current) heading.current?.focus();
+    previousLineupOpen.current = lineupOpen;
   }, [lineupOpen]);
 
   useEffect(() => {
@@ -587,6 +621,9 @@ function ScorecardView(props: Props & { accountId?: string }) {
     </>
   );
   const state = session.state;
+  const pageHeader = scorecardSide && (props.official || props.observation) ? <header className="moduleHeader teamScorecardHeader">
+    <h1>Planilla oficial</h1>
+  </header> : header;
   const participantLinks = props.accountId ? <ParticipantIdentityLinks seed={state.seed} busy={persisting}
     onSave={async identity => {
       const current = sessionRef.current;
@@ -609,7 +646,7 @@ function ScorecardView(props: Props & { accountId?: string }) {
       setError('Termina o cancela la operación pendiente antes de revisar el cierre.');
       return;
     }
-    setError(''); setFinishReview(true);
+    setError(''); setFinishReason(undefined); setFinishReview(true);
   };
   const mayChangePlayer = (side: Side) => !state.finished && !props.observation &&
     (props.friendly || props.example ? true : props.official ?
@@ -633,6 +670,9 @@ function ScorecardView(props: Props & { accountId?: string }) {
       if (props.official?.onPersonnelRequest) {
         await props.official.onPersonnelRequest(command.side, action);
         setNotice('Solicitud enviada; el cambio espera confirmación del anotador u organizador.');
+      } else if (props.official?.onOfficialPersonnelChange) {
+        await props.official.onOfficialPersonnelChange(command.side, action);
+        setNotice('');
       } else if (!props.official && !props.example) {
         await delivery.request(command.side === 'home' ? props.homeId : props.awayId, action);
         setNotice('Solicitud enviada; el cambio espera confirmación del anotador u organizador.');
@@ -679,6 +719,50 @@ function ScorecardView(props: Props & { accountId?: string }) {
     batter, nextBatter,
     currentBatter({ ...state, indexes: { ...state.indexes, [state.side]: state.indexes[state.side] + 2 } })
   ];
+  useEffect(() => {
+    if (!heldBatterId || !tournamentAverageAllowed || !account?.id || props.official?.actorRole !== 'scorekeeper' || heldBatterId.startsWith('unknown:')) {
+      setTournamentAverage(null);
+      return;
+    }
+    let active = true;
+    setTournamentAverage({ playerId: heldBatterId, loading: true, value: null });
+    const load = async () => {
+      try {
+        const digest = await globalThis.crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify([props.managerId, heldBatterId])));
+        const scorerPlayerId = `player-${[...new Uint8Array(digest)].map(byte => byte.toString(16).padStart(2, '0')).join('')}`;
+        const query = new URLSearchParams({ tournamentId: props.tournamentId });
+        const response = await fetch(`/api/sports-sheet/scorekeeper-statistics?${query}`, { cache: 'no-store', credentials: 'include' });
+        const value: unknown = await response.json();
+        if (!response.ok) throw new Error(value && typeof value === 'object' && 'message' in value && typeof value.message === 'string' ?
+          value.message : 'No se pudo consultar el average del torneo.');
+        const report = readScorekeeperStatistics(value, account.id, props.tournamentId, null);
+        const currentGame = report.players.find(row => row.id === scorerPlayerId && row.game.gameId === props.gameId);
+        const games = currentGame ? report.players.filter(row => row.id === scorerPlayerId &&
+          statisticsGroupKey(row.game) === statisticsGroupKey(currentGame.game)).map(row => row.game) : [];
+        const line = aggregateStatistics(games);
+        if (active) setTournamentAverage({ playerId: heldBatterId, loading: false, value: line?.batting.AVG ?? null });
+      } catch (failure) {
+        if (active) setTournamentAverage({ playerId: heldBatterId, loading: false, value: null,
+          error: failure instanceof Error ? failure.message : 'No se pudo consultar el average del torneo.' });
+      }
+    };
+    void load();
+    return () => { active = false; };
+  }, [heldBatterId, tournamentAverageAllowed, account?.id, props.managerId, props.tournamentId, props.gameId, props.official?.actorRole]);
+  useEffect(() => {
+    if (!heldBatterId) return;
+    const release = () => setHeldBatterId(null);
+    globalThis.addEventListener('pointerup', release);
+    globalThis.addEventListener('pointercancel', release);
+    globalThis.addEventListener('blur', release);
+    globalThis.document.addEventListener('visibilitychange', release);
+    return () => {
+      globalThis.removeEventListener('pointerup', release);
+      globalThis.removeEventListener('pointercancel', release);
+      globalThis.removeEventListener('blur', release);
+      globalThis.document.removeEventListener('visibilitychange', release);
+    };
+  }, [heldBatterId]);
   const lineupSides: Side[] = props.official || props.observation ? ['home', 'away'] : [props.ownSide];
   const ownLineup = state.lineups[props.ownSide];
   const outgoingPlayer = ownLineup.find(player => player.id === outgoing);
@@ -704,6 +788,37 @@ function ScorecardView(props: Props & { accountId?: string }) {
     });
     return [...players.values()].sort((a, b) => (a.order ?? 99) - (b.order ?? 99));
   };
+  const renderTeamScorecard = (side: Side, standalone = false) => <article className={`scorecardPreview${standalone ? ' scorecardPreviewStandalone' : ''}`} key={side}>
+    <header className="scorecardPreviewHeader"><div>
+      <p className="lineupPreviewEyebrow">{props.friendly ? 'PLANILLA DEL AMISTOSO · PRIVADA · NO OFICIAL' : props.observation ? 'HOJA DEL JUEGO SELECCIONADO · SOLO LECTURA' : props.official ? 'PLANILLA OFICIAL · ACTUALIZADA EN VIVO' : 'PLANILLA PRIVADA · DATOS DE ESTE SEGUIMIENTO'}</p>
+      <h2><InstitutionName example={props.friendly || Boolean(props.example || props.observation)} id={props.friendly ? undefined : side === 'home' ? props.homeId : props.awayId}>{state.seed.names[side]}</InstitutionName></h2>
+      <p>Mantén pulsada una actuación para ver el detalle; al soltar o retirar el dedo se oculta. Con teclado, mantén Espacio o Enter.</p>
+    </div></header>
+    <div className="scorecardTableScroll"><table className="scorecardTable privateScorecardTable">
+      <thead><tr><th scope="col" className="scorecardPlayerHeading">Jugador y turno</th>
+        {detailedStatistics ? <th scope="col" aria-label="Errores defensivos"><abbr title="Errores defensivos cometidos por el jugador">E</abbr></th> : null}
+        {innings.map((inning) => <th scope="col" key={inning}>Entrada {inning}</th>)}
+        {detailedStatistics ? ['Apariciones', 'Turnos oficiales al bate', 'Imparables', 'Promedio de bateo', 'Jonrones', 'Bases por bolas', 'Ponches', 'Carreras', 'Impulsadas', 'Robos'].map(label => <th scope="col" key={label}>{label}</th>) : null}
+      </tr></thead>
+      <tbody>{sheetPlayers(side).map(player => {
+        const stats = privateStats(state, side, player.id);
+        const active = state.lineups[side].some(entry => entry.id === player.id);
+        return <tr key={player.id} aria-current={side === state.side && player.id === batter ? 'true' : undefined}>
+          <th scope="row" className="scorecardPlayer"><button type="button" className="scorecardPlayerInfo scorecardPlayerTrigger"
+            aria-label={`Opciones de ${player.name}`} disabled={playerChanging || player.id.startsWith('unknown:')} onClick={() => touchPlayer(side, player)}>
+            <strong>{player.order ?? 'Sin turno'} · {player.name}{!active && !player.id.startsWith('unknown:') ? ' · fuera de la alineación' : ''}</strong><small>{player.jersey ? `#${player.jersey} · ` : ''}{props.positionLabels[player.position]}{side === state.side && player.id === batter ? ' · AL BATE' : ''}</small></button></th>
+          {detailedStatistics ? <td data-fielding-player={player.id}>{privateFieldingStats(state, side, player.id).errors ?? '—'}</td> : null}
+          {innings.map(inning => <td className="privateInningCell" key={inning}>
+            <PrivateInningCell playerId={player.id} playerName={player.name} inning={inning}
+              entries={privateInningEntries(state.log, side, inning, player.id)} />
+          </td>)}
+          {detailedStatistics ? [stats.pa, stats.atBats, stats.hits, stats.average, stats.homeRuns, stats.walks, stats.strikeouts, stats.runs, stats.rbis, stats.steals].map((value, index) => <td key={index}>{value}</td>) : null}
+        </tr>;
+      })}</tbody>
+    </table></div>
+    {!sheetPlayers(side).length ? <p className="scorecardPreviewNote">Sin turnos registrados ni alineación recibida.</p> : null}
+    {detailedStatistics ? <DefensiveErrorsSheet state={state} side={side} /> : null}
+  </article>;
   const statusMessages = <>
     {props.accountId ? <p role="status">{persisting ? 'Guardando en tu cuenta…' : error ? 'Comprueba la sincronización antes de continuar.' : 'Planilla privada sincronizada con tu cuenta.'}
       {' '}<Link href="/account/saved-games">Ver mis planillas y recuperar datos anteriores</Link></p> : null}
@@ -717,7 +832,9 @@ function ScorecardView(props: Props & { accountId?: string }) {
             {battingQueue.map((id, index) => {
               const player = state.lineups[state.side].find((entry) => entry.id === id);
               const stats = privateStats(state, state.side, id);
-              return <li key={index} aria-current={index === 0 ? 'true' : undefined}>
+              const appearances = index === 0 ? state.log.filter(entry => entry.side === state.side &&
+                entry.batterId === id && entry.result !== null) : [];
+              const queueDetails = <>
                 <div className="privateBattingQueueLabel">
                   <strong>{['Al bate', 'Sigue', 'Luego'][index]}</strong>
                   <span className="privateBattingPosition"
@@ -729,12 +846,39 @@ function ScorecardView(props: Props & { accountId?: string }) {
                   aria-label={player ? `${stats.hits} ${stats.hits === 1 ? 'imparable' : 'imparables'} en ${stats.atBats} ${stats.atBats === 1 ? 'turno oficial' : 'turnos oficiales'}` : 'Jugador sin identificar: resumen no disponible'}
                   title="Imparables en turnos oficiales del partido">Bateo: {player ? `${stats.hits} de ${stats.atBats}` : '—'}</span> : null}
                 <small className="privateBattingMeta">
-                  <span aria-label={player ? props.friendly ? `Turno ${player.order}` : `Turno ${player.order} · ${player.jersey ? `Camiseta ${player.jersey}` : 'Camiseta sin registrar'}` : undefined}>
+                  <span aria-label={player ? (props.friendly ? `Turno ${player.order}` :
+                    `Turno ${player.order} · ${player.jersey ? `Camiseta ${player.jersey}` : 'Camiseta sin registrar'}`) : undefined}>
                     {player ? props.friendly ? `${player.order}.º` : `${player.order}.º · ${player.jersey ? `#${player.jersey}` : 'Sin camiseta'}` : 'Alineación no recibida'}
                   </span>
                   {player && detailedStatistics ? <span className="privateBattingAverage" aria-label={`Average del partido: ${stats.average}`}
                     title="Promedio de bateo de este partido">AVG {stats.average}</span> : null}
                 </small>
+              </>;
+              return <li key={index} className={index === 0 ? 'privateBattingQueueCurrent' : undefined}
+                aria-current={index === 0 ? 'true' : undefined}>
+                {index === 0 ? <button type="button" className="privateBattingQueuePress"
+                  aria-label={`Mantén pulsado para ver los turnos anteriores de ${playerName(state, id)}`}
+                  aria-describedby={heldBatterId === id ? battingHistoryId : undefined}
+                  onPointerDown={event => { if (event.isPrimary && event.button === 0) setHeldBatterId(id); }}
+                  onPointerCancel={() => setHeldBatterId(null)} onPointerLeave={() => setHeldBatterId(null)}
+                  onKeyDown={event => {
+                    if (event.key === ' ' || event.key === 'Enter') { event.preventDefault(); setHeldBatterId(id); }
+                    else if (event.key === 'Escape') setHeldBatterId(null);
+                  }}
+                  onKeyUp={event => { if (event.key === ' ' || event.key === 'Enter') { event.preventDefault(); setHeldBatterId(null); } }}
+                  onContextMenu={event => event.preventDefault()}>{queueDetails}</button> : <div className="privateBattingQueueStatic">{queueDetails}</div>}
+                {heldBatterId === id && index === 0 ? createPortal(<aside id={battingHistoryId} className="privateBatterHistory" role="tooltip">
+                  <strong>{playerName(state, id)} · Turnos de este partido</strong>
+                  {appearances.length ? <ol>{appearances.map((entry, appearanceIndex) => <li key={`${entry.inning}:${entry.side}:${appearanceIndex}`}>
+                    <span>{entry.inning}.ª {entry.side === 'away' ? 'alta' : 'baja'}</span>
+                    <span>{privateInningSummary([entry], id).map(item => item.label).join(' · ') || entry.text}</span>
+                  </li>)}</ol> : <p>No tiene turnos completados anteriores en este partido.</p>}
+                  {tournamentAverageAllowed ? <p className="privateTournamentAverage">
+                    Average del torneo: {tournamentAverage?.playerId !== id || tournamentAverage.loading ? 'Consultando…' :
+                      tournamentAverage.error ? 'No disponible ahora.' : tournamentAverage.value === null ?
+                        'Sin datos finalizados para calcular.' : tournamentAverage.value.toFixed(3)}
+                  </p> : null}
+                </aside>, globalThis.document.body) : null}
               </li>;
             })}
           </ol>
@@ -915,8 +1059,8 @@ function ScorecardView(props: Props & { accountId?: string }) {
               </div> : null}
             </li>;
           })}
-          {!readOnly ? <li>
-            <button type="button" className="privateBaseButton" aria-label="Home"
+          {!readOnly ? <li className={`privateHomeBaseCell${activeBase === 4 ? ' privateHomeBaseCellActive' : ''}`}>
+            <button type="button" className="privateBaseButton privateHomeBaseButton" aria-label="Home"
               disabled={writeBlocked || Boolean(pendingRoute) || state.finished || ruleBusy || delivery.busy}
               aria-expanded={activeBase === 4} aria-controls="private-home-menu"
               onClick={() => {
@@ -924,8 +1068,7 @@ function ScorecardView(props: Props & { accountId?: string }) {
                 setBaseDetail(null);
                 setHomeOutFrom('');
               }}>
-              <strong>Home {activeBase === 4 ? '−' : '+'}</strong>
-              <span>Eliminado al intentar anotar</span>
+              <strong>Home</strong>
             </button>
             {activeBase === 4 ? <div id="private-home-menu" className="privateBaseMenu" role="group" aria-label="Jugadas en home">
               <button type="button" className="managerButtonOutline"
@@ -954,9 +1097,7 @@ function ScorecardView(props: Props & { accountId?: string }) {
         </ol>;
   return (
     <>
-      {header}
-      {participantLinks}
-      {props.matchChat}
+      {pageHeader}
       {playerSelection ? <ScorecardPlayerActions key={`${props.gameId}:${playerSelection.side}:${playerSelection.id}`}
         state={state} selected={playerSelection} positionLabels={props.positionLabels}
         canManage={mayChangePlayer(playerSelection.side)}
@@ -981,6 +1122,18 @@ function ScorecardView(props: Props & { accountId?: string }) {
           finally { playerSending.current = false; setPlayerChanging(false); }
         } } : {})}
       /> : null}
+      {scorecardSide && (props.official || props.observation) ? <section className="officialTeamScorecardPage" aria-label={`Planilla de ${state.seed.names[scorecardSide]}`}>
+        {statusMessages}
+        {renderTeamScorecard(scorecardSide, true)}
+        {props.official && !props.official.publicView ? <details className="managerCard managerStepCard teamScorecardDeliveries">
+          <summary>Entregas de lineup y registro de movimientos</summary>
+          <TeamSheetPanel connection={delivery} names={{ [props.homeId]: props.homeName, [props.awayId]: props.awayName }}
+            positionLabels={props.positionLabels} selectedTeamId={scorecardSide === 'home' ? props.homeId : props.awayId} />
+        </details> : null}
+        {props.arrivalsPanel}
+      </section> : <>
+      {participantLinks}
+      {props.matchChat}
       {lineupOpen ? <article className="managerCard managerStepCard">
         <p>{props.friendly ? 'El orden al bate corresponde al ingresado al crear el amistoso. Los cambios defensivos no lo modifican.' : battingOrderRule}</p>
         {lineupSides.map((side, index) => {
@@ -1006,7 +1159,7 @@ function ScorecardView(props: Props & { accountId?: string }) {
       {!lineupOpen ? <>
       <article className="managerCard managerStepCard" aria-label="Pizarra por entradas y corredores en base">
         <div className="privateSummaryHeader">
-          <div>
+          <div className="privateSummaryHeading">
             <h2 className="privateLiveScoringTitle">PIZARRA RESUMEN</h2>
             <div className="privateLineScoreStatus" role="group" aria-label="Entrada actual y estado del partido" aria-live="polite" aria-atomic="true">
               <strong>{state.inning}.ª entrada · {state.side === 'away' ? 'Parte alta' : 'Parte baja'}</strong>
@@ -1058,8 +1211,18 @@ function ScorecardView(props: Props & { accountId?: string }) {
             <tbody>{(['away', 'home'] as Side[]).map((side) => <tr key={side}
               aria-current={side === state.side ? 'true' : undefined}>
               <th scope="row">
-                <span><InstitutionName example={props.friendly || Boolean(props.example || props.observation)} id={props.friendly ? undefined : side === 'home' ? props.homeId : props.awayId}>{state.seed.names[side]}</InstitutionName></span>
-                <small>{side === 'away' ? 'Alta · Visitante' : 'Baja · Local'}{side === state.side ? ' · Al bate' : ''}</small>
+                {props.official || props.observation ? <button type="button" className="privateLineScoreTeamButton"
+                  aria-label={`Abrir planilla oficial de ${state.seed.names[side]}`} onClick={() => {
+                    setScorecardSide(side);
+                    props.onTeamSelected?.(side);
+                  }}>
+                  <InstitutionName example={props.friendly || Boolean(props.example || props.observation)} id={props.friendly ? undefined : side === 'home' ? props.homeId : props.awayId}>
+                    {state.seed.names[side]}
+                  </InstitutionName>
+                  <small>{side === 'away' ? 'Alta · Visitante' : 'Baja · Local'}{side === state.side ? ' · Al bate' : ''}</small>
+                </button> :
+                  <><span><InstitutionName example={props.friendly || Boolean(props.example || props.observation)} id={props.friendly ? undefined : side === 'home' ? props.homeId : props.awayId}>{state.seed.names[side]}</InstitutionName></span>
+                    <small>{side === 'away' ? 'Alta · Visitante' : 'Baja · Local'}{side === state.side ? ' · Al bate' : ''}</small></>}
               </th>
               {innings.map((inning) => {
                 const runs = privateInningRuns(state, side, inning);
@@ -1130,12 +1293,8 @@ function ScorecardView(props: Props & { accountId?: string }) {
             <ErrorOutsField value={lastCommand.errorOuts === undefined ? '' : String(lastCommand.errorOuts)}
               onChange={configureLastErrorOuts} disabled={state.finished || ruleBusy || delivery.busy} required={false} />
           </details> : null}
-        <details>
-          <summary>Error en foul que prolonga el turno</summary>
-          <p>Úsalo solo cuando una atrapada de foul debió producir un out. Conserva el bateador y la cuenta; registra el out evitado para reconstruir las carreras.</p>
-          <button type="button" className="managerButtonOutline" disabled={state.finished || ruleBusy}
-            onClick={() => annotate({ kind: 'misplay', errorOuts: 1 })}>Registrar error en foul sin terminar turno</button>
-        </details>
+        <button type="button" className="managerButtonOutline" disabled={state.finished || ruleBusy}
+          onClick={() => annotate({ kind: 'misplay', errorOuts: 1 })}>Registrar error en foul</button>
         {finishSuggestion && finishSuggestionKey !== dismissedFinish ? <section className="managerWarning privateFinishPrompt"
           aria-label={props.friendly ? 'Confirmación del final del amistoso' : props.official ? 'Confirmación del final oficial' : 'Confirmación de cierre del seguimiento privado'}>
           <div role="status">
@@ -1154,10 +1313,9 @@ function ScorecardView(props: Props & { accountId?: string }) {
               onClick={() => setDismissedFinish(finishSuggestionKey)}>Seguir anotando</button>
           </div>
         </section> : null}
-        <p>Las jugadas con opciones se guardan al confirmar. En las jugadas directas solo avanzan los corredores obligados por la llegada del bateador. Revisa los destinos o marca los avances adicionales y su causa desde las bases. Puedes deshacer la última anotación.</p>
         <div className="managerButtonRow">
-          <button type="button" className="managerButtonOutline" disabled={ruleBusy} onClick={props.onBack}>Volver al partido sin borrar anotaciones</button>
-          {!props.friendly ? <label className="managerField privateGameLength">
+          <button type="button" className={`managerButtonOutline${props.mobileAction ? ' mobileScoringDuplicateControls' : ''}`} disabled={ruleBusy} onClick={props.onBack}>Volver al partido sin borrar anotaciones</button>
+          {!props.friendly ? <label className={`managerField privateGameLength${props.mobileAction && (scorecardRegulationInnings(state.seed) !== undefined || !state.log.some(entry => entry.pitch || entry.result || entry.runnerId || entry.errors)) ? ' mobileScoringDuplicateControls' : ''}`}>
             <span>Duración:</span>
             <select aria-label={props.official ? 'Entradas reglamentarias del partido' : 'Entradas reglamentarias del seguimiento privado'}
               title={props.official ? 'Duración del partido oficial.' : 'Solo se aplica a la detección del final de este seguimiento, no cambia las reglas oficiales.'}
@@ -1168,13 +1326,14 @@ function ScorecardView(props: Props & { accountId?: string }) {
               <option value="9">Béisbol · 9 entradas</option>
             </select>
           </label> : <span>Duración del amistoso: {state.seed.regulationInnings} entradas</span>}
-          <button type="button" className="managerButtonOutline" disabled={state.finished || ruleBusy || finishReview} onClick={requestFinish}>{props.friendly ? 'Finalizar amistoso' : props.official ? 'Finalizar partido oficial' : 'Cerrar seguimiento privado'}</button>
+          <button type="button" className={`managerButtonOutline${props.mobileAction ? ' mobileScoringDuplicateControls' : ''}`} disabled={state.finished || ruleBusy || finishReview} onClick={requestFinish}>{props.friendly ? 'Finalizar amistoso' : props.official ? 'Finalizar partido oficial' : 'Cerrar seguimiento privado'}</button>
         </div>
         </fieldset>}
       </article>
 
       {detailedStatistics || !readOnly ? <RunAccountingPanel runs={state.runAccounting.runs} name={(id) => playerName(state, id)} detailed={detailedStatistics}
         draftKey={draftScope ?? undefined}
+        mobileAction={props.mobileAction}
         readOnly={readOnly} disabled={writeBlocked || state.finished || ruleBusy || delivery.busy}
         onReview={(review) => { void annotate({ kind: 'run-review', review }); }} /> : null}
 
@@ -1182,7 +1341,10 @@ function ScorecardView(props: Props & { accountId?: string }) {
         detailed={Boolean(props.example || detailedStatistics && (activeRole === 'scorekeeper' ?
           hasAccountFeature(account, 'scorekeeper-box-score') : hasAccountFeature(account, 'final-report-details')))} disabled={writeBlocked || ruleBusy || delivery.busy}
         onCancel={() => setFinishReview(false)} onConfirm={async review => {
-          const saved = await annotate({ kind: 'finish', review });
+          if (finishReason === 'time-limit' && timeLimitReviewVersion.current !== props.official?.officialVersion) {
+            setError('La pizarra cambió. Cancela y vuelve a revisar el cierre por exceso de tiempo.'); return false;
+          }
+          const saved = await annotate({ kind: 'finish', review, ...(finishReason ? { finishReason } : {}) });
           if (saved) { setFinishReview(false); setShowReport(true); }
           return saved;
         }} /> : null}
@@ -1191,35 +1353,7 @@ function ScorecardView(props: Props & { accountId?: string }) {
         ...state.seed.rosters.home, ...state.seed.rosters.away, ...state.lineups.home, ...state.lineups.away
       ]} /> : null}
 
-      {(['away', 'home'] as Side[]).map((side) => (
-        <article className="scorecardPreview" key={side}>
-          <header className="scorecardPreviewHeader"><div><p className="lineupPreviewEyebrow">{props.friendly ? 'PLANILLA DEL AMISTOSO · PRIVADA · NO OFICIAL' : props.observation ? 'HOJA DEL JUEGO SELECCIONADO · SOLO LECTURA' : props.official ? 'PLANILLA OFICIAL · ACTUALIZADA EN VIVO' : 'PLANILLA PRIVADA · DATOS DE ESTE SEGUIMIENTO'}</p><h2><InstitutionName example={props.friendly || Boolean(props.example || props.observation)} id={props.friendly ? undefined : side === 'home' ? props.homeId : props.awayId}>{state.seed.names[side]}</InstitutionName></h2><p>Mantén pulsada una actuación para ver el detalle; al soltar o retirar el dedo se oculta. Con teclado, mantén Espacio o Enter.</p></div></header>
-          <div className="scorecardTableScroll"><table className="scorecardTable privateScorecardTable">
-            <thead><tr><th scope="col" className="scorecardPlayerHeading">Jugador y turno</th>
-              {detailedStatistics ? <th scope="col" aria-label="Errores defensivos"><abbr title="Errores defensivos cometidos por el jugador">E</abbr></th> : null}
-              {innings.map((inning) => <th scope="col" key={inning}>Entrada {inning}</th>)}
-              {detailedStatistics ? ['Apariciones', 'Turnos oficiales al bate', 'Imparables', 'Promedio de bateo', 'Jonrones', 'Bases por bolas', 'Ponches', 'Carreras', 'Impulsadas', 'Robos'].map((label) => <th scope="col" key={label}>{label}</th>) : null}
-            </tr></thead>
-            <tbody>{sheetPlayers(side).map((p) => {
-              const stats = privateStats(state, side, p.id);
-              const active = state.lineups[side].some((player) => player.id === p.id);
-              return <tr key={p.id} aria-current={side === state.side && p.id === batter ? 'true' : undefined}>
-                <th scope="row" className="scorecardPlayer"><button type="button" className="scorecardPlayerInfo scorecardPlayerTrigger"
-                  aria-label={`Opciones de ${p.name}`} disabled={playerChanging || p.id.startsWith('unknown:')} onClick={() => touchPlayer(side, p)}>
-                  <strong>{p.order ?? 'Sin turno'} · {p.name}{!active && !p.id.startsWith('unknown:') ? ' · fuera de la alineación' : ''}</strong><small>{p.jersey ? `#${p.jersey} · ` : ''}{props.positionLabels[p.position]}{side === state.side && p.id === batter ? ' · AL BATE' : ''}</small></button></th>
-                {detailedStatistics ? <td data-fielding-player={p.id}>{privateFieldingStats(state, side, p.id).errors ?? '—'}</td> : null}
-                {innings.map((inning) => <td className="privateInningCell" key={inning}>
-                  <PrivateInningCell playerId={p.id} playerName={p.name} inning={inning}
-                    entries={privateInningEntries(state.log, side, inning, p.id)} />
-                </td>)}
-                {detailedStatistics ? [stats.pa, stats.atBats, stats.hits, stats.average, stats.homeRuns, stats.walks, stats.strikeouts, stats.runs, stats.rbis, stats.steals].map((value, index) => <td key={index}>{value}</td>) : null}
-              </tr>;
-            })}</tbody>
-          </table></div>
-          {!sheetPlayers(side).length ? <p className="scorecardPreviewNote">Sin turnos registrados ni alineación recibida.</p> : null}
-          {detailedStatistics ? <DefensiveErrorsSheet state={state} side={side} /> : null}
-        </article>
-      ))}
+      {!props.official && !props.observation ? (['away', 'home'] as Side[]).map(side => renderTeamScorecard(side)) : null}
 
       </> : null}
       {lineupOpen && !readOnly ? <details className="managerCard managerStepCard">
@@ -1260,6 +1394,7 @@ function ScorecardView(props: Props & { accountId?: string }) {
       {lineupOpen && !props.example && !props.official && !props.observation ? <TeamSheetPanel connection={delivery}
         names={{ [props.homeId]: props.homeName, [props.awayId]: props.awayName }} positionLabels={props.positionLabels}
         roster={state.seed.rosters[props.ownSide].map((p) => ({ identificationNumber: p.id, displayName: p.name, jerseyNumber: p.jersey }))} /> : null}
+      </>}
     </>
   );
 }

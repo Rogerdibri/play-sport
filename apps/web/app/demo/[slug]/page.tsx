@@ -1,4 +1,3 @@
-import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
 import LiveScoringManagerDemo from './live-scoring-manager-demo';
 import { AccountOfficialInbox as TeamSheetInbox } from './team-sheet-inbox';
@@ -45,7 +44,6 @@ export default async function ModuleDemoPage({ params, searchParams }: {
           {module.actions.length ? <><h3>Funciones pendientes</h3><ul>{module.actions.map((action) => <li key={action}>{action}</li>)}</ul></> : null}
         </section>
       </>}
-      <div className="backRow"><Link href="/" className="cta secondary">Volver a mi inicio</Link></div>
     </main>
   </DemoProfileRoute>;
 }

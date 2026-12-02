@@ -21,7 +21,7 @@ export default function ManagerRoster() {
   const { session, ready, account } = usePlatformSession();
   if (!ready) return <p role="status">Consultando el perfil del manager…</p>;
   if (session?.role !== 'manager') return <section className="managerCard">
-    <p role="alert">ROSTER corresponde al perfil Manager.</p><Link href="/">Volver a mi inicio</Link>
+    <p role="alert">ROSTER corresponde al perfil Manager.</p>
   </section>;
   const context = managerWorkContext(session);
   return <RosterTeams key={JSON.stringify(context)} {...context} accountId={context.managerId.startsWith('person:') ? account?.id : undefined} />;

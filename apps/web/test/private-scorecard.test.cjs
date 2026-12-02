@@ -2,7 +2,7 @@ const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const {
   applyPrivateCommand: apply, createPrivateState, currentBatter, playerName,
-  minimumDestinations, playLabels, privateFinishSuggestion, privateInningRuns, privateInningSummary, privateStats, readPrivateSave, replayPrivate, setLastPrivateErrorOuts, suggestedDestinations, undoPrivateCommand
+  minimumDestinations, playLabels, privateFinishSuggestion, privateInningRuns, privateInningSummary, privateStats, readPrivateSave, replayPrivate, scorecardRegulationInnings, setLastPrivateErrorOuts, suggestedDestinations, timeLimitOutcome, undoPrivateCommand
 } = require('../app/demo/[slug]/private-scorecard');
 
 function seed() {
@@ -718,6 +718,11 @@ test('error evidence rejects invalid details and cannot edit a different or shar
 test('regulation innings remain optional for old saves and validate the private 7/9 selection', () => {
   const legacy = { version: 1, seed: seed(), commands: [] };
   assert.deepEqual(readPrivateSave(JSON.stringify(legacy)), legacy);
+  assert.equal(scorecardRegulationInnings(seed()), undefined);
+  assert.equal(scorecardRegulationInnings({ ...seed(), scoringRules: 'baseball' }), 9);
+  assert.equal(scorecardRegulationInnings({ ...seed(), sport: 'baseball' }), 9);
+  assert.equal(scorecardRegulationInnings({ ...seed(), sport: 'softball' }), 7);
+  assert.equal(scorecardRegulationInnings({ ...seed(), scoringRules: 'baseball', regulationInnings: 7 }), 7);
   for (const regulationInnings of [7, 9]) {
     const saved = { ...legacy, seed: { ...seed(), regulationInnings } };
     assert.deepEqual(readPrivateSave(JSON.stringify(saved)), saved);
@@ -747,6 +752,28 @@ test('a home lead suggests closure only after the final top half and never close
   assert.equal(JSON.stringify(state), before);
   assert.equal(state.finished, false);
   assert.equal(pitch(state, 'ball').balls, 1);
+});
+
+test('known baseball and softball rules suggest a final at their regulation inning without a manual duration', () => {
+  for (const [scoringRules, regulationInnings] of [['baseball', 9], ['softball-fastpitch', 7]]) {
+    let state = reachHalf(createPrivateState({ ...seed(), scoringRules }), 1, 'home');
+    state = play(state, 'homeRun');
+    state = reachHalf(state, regulationInnings, 'away');
+    for (let out = 0; out < 3; out += 1) state = play(state, 'battedOut');
+    assert.equal(privateFinishSuggestion(state)?.reason, 'homeAheadAfterTop');
+    assert.equal(privateFinishSuggestion(state)?.inning, regulationInnings);
+  }
+});
+
+test('time limit requires a completed fifth inning before the current score is final', () => {
+  let state = reachHalf(createPrivateState(seed()), 5, 'home');
+  assert.equal(timeLimitOutcome(state), 'repeat');
+  state = play(state, 'battedOut');
+  state = play(state, 'battedOut');
+  assert.equal(timeLimitOutcome(state), 'repeat');
+  state = play(state, 'battedOut');
+  assert.equal(state.inning, 6);
+  assert.equal(timeLimitOutcome(state), 'final');
 });
 
 test('a visitor lead requires the final bottom half and its third out before suggesting closure', () => {

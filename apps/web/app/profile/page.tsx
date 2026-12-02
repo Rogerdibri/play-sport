@@ -186,6 +186,5 @@ function ProfileEditor({ accountId, initial, onLocation }: {
       {notice ? <p role="status">{notice}</p> : null}
     </form>
     <FamilyRegistration client={registry.current} profile={savedProfile} location={initial.location} />
-    <Link className="managerButtonOutline" href="/">Volver a mi inicio</Link>
   </main>;
 }

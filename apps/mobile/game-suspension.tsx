@@ -29,8 +29,8 @@ export function SuspensionNotice({ apiBase, game, suspension, suspended }: {
     finally { setLoading(false); }
   };
   return <View style={{ gap: 12 }}>
-    <Text accessibilityRole="header">{suspended ? 'Suspendido · Nueva fecha pendiente' : 'Juego reprogramado'}</Text>
-    <Text>{suspension.cause === 'weather' ? 'Clima' : 'Fuerza mayor'} · {suspension.reason}</Text>
+    <Text accessibilityRole="header">{suspended ? suspension.cause === 'time-limit' ? 'Partido por repetir · Nueva fecha pendiente' : 'Suspendido · Nueva fecha pendiente' : 'Juego reprogramado'}</Text>
+    <Text>{suspension.cause === 'weather' ? 'Clima' : suspension.cause === 'time-limit' ? 'Exceso de tiempo' : 'Fuerza mayor'} · {suspension.reason}</Text>
     <Text>{suspension.scoreHandling === 'keep' ? 'Se conserva el juego completo para continuarlo.' : 'Se reinicia el juego completo; la anotación anterior está archivada.'}</Text>
     <Text>Registrado por {suspension.recordedBy} · {suspension.recordedAt}</Text>
     {suspension.rescheduled ? <Text>Nueva fecha: {suspension.rescheduled.date} · {suspension.rescheduled.time}</Text> : <Text>Solo el organizador puede fijar la nueva fecha.</Text>}

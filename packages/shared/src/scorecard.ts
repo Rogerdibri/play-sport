@@ -294,7 +294,7 @@ export type PrivateCommand = {
   | { kind: 'position'; side: Side; playerId: string; position: string; swapWith?: string }
   | { kind: 'note'; note: string }
   | { kind: 'received-lineup'; side: Side; players: PrivatePlayer[] }
-  | { kind: 'finish'; review?: GameFinalReview }
+  | { kind: 'finish'; review?: GameFinalReview; finishReason?: 'time-limit' }
 );
 export type PrivateLog = {
   inning: number;
@@ -733,6 +733,7 @@ export function isScorecardCommand(value: unknown): value is PrivateCommand {
   if (value.swapWith !== undefined && value.kind !== 'position') return false;
   if (value.review !== undefined && (!['finish', 'run-review'].includes(String(value.kind)) ||
       value.kind === 'finish' && !isGameFinalReview(value.review))) return false;
+  if (value.finishReason !== undefined && (value.kind !== 'finish' || value.finishReason !== 'time-limit')) return false;
   if (value.outAt !== undefined && (!['play', 'runner'].includes(String(value.kind)) ||
       !Array.isArray(value.outAt) || !Array.isArray(value.fieldingSequence) ||
       !value.outAt.length || value.outAt.length > 3 ||
@@ -881,7 +882,11 @@ export function isSoftballScorecard(seed: PrivateSeed): boolean {
 }
 
 export function scorecardRegulationInnings(seed: PrivateSeed): 7 | 9 | undefined {
-  return seed.regulationInnings ?? (isSoftballScorecard(seed) ? 7 : undefined);
+  return seed.regulationInnings ?? (isSoftballScorecard(seed) ? 7 : seed.scoringRules === 'baseball' || seed.sport === 'baseball' ? 9 : undefined);
+}
+
+export function timeLimitOutcome(state: Pick<PrivateState, 'inning'>): 'final' | 'repeat' {
+  return state.inning > 5 ? 'final' : 'repeat';
 }
 
 export function placeSoftballTieBreakerRunner(state: PrivateState, offenseId: string = state.side): void {
@@ -1371,9 +1376,11 @@ export function applyPrivateCommand(current: PrivateState, command: PrivateComma
       break;
     case 'note': log.text = `Nota: ${command.note.trim()}`; break;
     case 'finish':
+      if (command.finishReason === 'time-limit' && timeLimitOutcome(state) !== 'final')
+        throw new Error('El quinto inning debe estar completo para finalizar por exceso de tiempo.');
       state.finished = true;
       if (command.review) state.finalReview = structuredClone(command.review);
-      log.text = 'Seguimiento privado cerrado; no es un resultado oficial';
+      log.text = command.finishReason === 'time-limit' ? 'Partido terminado por exceso de tiempo' : 'Seguimiento privado cerrado; no es un resultado oficial';
       break;
   }
   if (log.errors?.length) log.text += ` · ${describeErrors()}`;
